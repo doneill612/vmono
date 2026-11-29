@@ -13,7 +13,16 @@ export function PushDialog(props: {
   summary: Line[]
   /** The keys that do something here. */
   hint: string
+  /** Pushes what is shown, on enter. Absent when the dialog only informs. */
+  onConfirm?: () => void
 }) {
+  // Dialogs have an input mode of their own, which the key must be bound in.
+  props.context.keymap.layer(() => ({
+    mode: "modal",
+    priority: 1,
+    enabled: props.onConfirm !== undefined,
+    commands: [{ title: "Push", bind: "return", run: () => props.onConfirm?.() }],
+  }))
   const lines = (shown: () => Line[]) => (
     <box flexDirection="column" marginTop={1}>
       <For each={shown()}>{(line) => <text fg={colorOf(props.context, line.tone)}>{line.text}</text>}</For>

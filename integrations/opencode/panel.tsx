@@ -56,7 +56,7 @@ export function StatusPanel(props: {
   store: ViewStore
   refresh: (directory: string) => Promise<void>
   addNote: (directory: string, sessionID: string) => Promise<void>
-  reviewPush: (directory: string) => Promise<void>
+  reviewPush: (directory: string, sessionID: string) => Promise<void>
 }) {
   const directory = createMemo(() => directoryOf(props.context, props.input.sessionID))
   const view = createMemo(() => {
@@ -79,7 +79,7 @@ export function StatusPanel(props: {
 
   const reviewPush = () => {
     const current = directory()
-    if (current) void props.reviewPush(current)
+    if (current) void props.reviewPush(current, props.input.sessionID)
   }
 
   createEffect(() => {

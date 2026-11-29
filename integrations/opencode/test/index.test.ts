@@ -86,3 +86,10 @@ test("announces a change only once a note is recorded", async () => {
   assert.deepEqual(await plugin.call("addNote", { text: "x" }), {})
   assert.deepEqual(plugin.events, [["changed", { reason: "note" }]])
 })
+
+test("announces a change after any attempt to push", async () => {
+  const plugin = await load(printing("{}"), sessionDirectory())
+  const outcome = (await plugin.call("push", { token: "unknown" })) as { type: string }
+  assert.equal(outcome.type, "expired_token")
+  assert.deepEqual(plugin.events, [["changed", { reason: "push" }]])
+})

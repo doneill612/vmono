@@ -93,3 +93,21 @@ test("says why a read failed, and tries again next time", async () => {
   }
   assert.equal(runs.length, 4)
 })
+
+test("reads again after being invalidated, even during a run", async () => {
+  const { runs, read, finish } = controlled()
+  const before = read()
+  read.invalidate()
+  const after = read()
+  assert.equal(runs.length, 2)
+  runs[0].resolve({ code: 0, stdout: "{}", stderr: "" })
+  await before
+  assert.equal(read(), after, "the older run must not displace the newer one")
+  finish("{}")
+  await after
+  assert.equal(runs.length, 2)
+  read.invalidate()
+  void read()
+  assert.equal(runs.length, 3)
+  finish("{}")
+})

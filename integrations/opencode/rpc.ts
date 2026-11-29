@@ -72,6 +72,31 @@ export const Vmono = Rpc.define({
         command_failed: object,
       },
     },
+    /**
+     * Pushes what was reviewed under a token: a PushDone. A `plan_changed`
+     * error carries the replacement PushReview.
+     */
+    push: {
+      input: {
+        type: "object",
+        properties: { token: { type: "string" } },
+        required: ["token"],
+        additionalProperties: false,
+      },
+      output: {
+        type: "object",
+        properties: { result: object, exitCode: { type: "number" }, message: { type: "string" } },
+        required: ["result", "exitCode"],
+      },
+      errors: {
+        invalid_input: object,
+        expired_token: object,
+        plan_changed: object,
+        unavailable: object,
+        invalid_output: object,
+        command_failed: object,
+      },
+    },
   },
   events: {
     /** An action taken through this plugin changed the session or its package. */

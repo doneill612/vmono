@@ -34,6 +34,11 @@ export function createPlugin(run: Runner) {
       const status = createStatusSource(run, { directory: ctx.location.directory, signal: unload.signal })
       /** Tells terminals to read the state again. Set once the registration exists. */
       let announce = async (_reason: "note" | "push"): Promise<void> => {}
+      /** Forgets the cached state and says so. The action stands even if nobody hears. */
+      const changed = async (reason: "note" | "push") => {
+        status.invalidate()
+        await announce(reason).catch(() => {})
+      }
       const rpc = await ctx.rpc.register(Vmono, {
         status: async (_input, call) => {
           const outcome = await status()
@@ -43,14 +48,21 @@ export function createPlugin(run: Runner) {
           const { text } = input as { text?: unknown }
           const outcome = await exclusive(() => addNote(run, ctx.location.directory, text))
           if (!outcome.ok) return call.error(outcome.type, outcome.message, {})
-          // The note is recorded whether or not anyone hears about it.
-          await announce("note").catch(() => {})
+          await changed("note")
           return {}
         },
         reviewPush: async (input, call) => {
           const { members } = input as { members?: unknown }
           const outcome = await pusher.review(ctx.location.directory, members, unload.signal)
           return outcome.ok ? outcome.value : call.error(outcome.type, outcome.message, {})
+        },
+        push: async (input, call) => {
+          const { token } = input as { token?: unknown }
+          const outcome = await exclusive(() => pusher.push(ctx.location.directory, token))
+          // Even a push that failed may have moved some branches.
+          await changed("push")
+          if (outcome.ok) return outcome.value
+          return call.error(outcome.type, outcome.message, outcome.review ?? {})
         },
       })
       announce = (reason) => rpc.events.emit("changed", { reason })

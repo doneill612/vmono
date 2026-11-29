@@ -1,9 +1,9 @@
 /**
- * The terminal half's wording of a push, planned or done, and the flow that
- * shows it.
+ * The terminal half's wording of a push, planned or done, and the flow from a
+ * review through a confirmation to the results.
  */
-import type { Toast } from "@opencode/plugin/tui/context"
-import { messageOf, type Line, type MemberPush, type PushResult, type PushReview } from "./model.ts"
+import type { Dialog, Toast } from "@opencode/plugin/tui/context"
+import { messageOf, type Line, type MemberPush, type PushDone, type PushResult, type PushReview } from "./model.ts"
 
 /** One member's part of a push, in words. */
 function outcome(m: MemberPush): Line {
@@ -51,19 +51,94 @@ export function reviewSummary(result: PushResult): Line[] {
   ]
 }
 
-export interface ReviewFlow {
-  toast: Toast
-  /** Asks the server half for a review. */
-  fetch: () => Promise<PushReview>
-  show: (review: PushReview) => void
+/** What became of a push, and anything vmono added. */
+export function resultSummary({ result, message }: PushDone): Line[] {
+  const count = (status: MemberPush["status"]) => result.members.filter((m) => m.status === status).length
+  const pushed = count("pushed")
+  const counts = [`${branches(pushed)} pushed`]
+  for (const status of ["failed", "blocked"] as const) {
+    if (count(status)) counts.push(`${count(status)} ${status}`)
+  }
+  const tone = count("failed") || count("blocked") || message ? "warning" : "success"
+  return [{ text: `${counts.join(", ")}.`, tone }, ...(message ? [{ text: message, tone: "error" } as const] : [])]
 }
 
-/** Fetches a review and shows it. It never rejects. */
-export async function showReview({ toast, fetch, show }: ReviewFlow): Promise<void> {
-  toast.show({ message: "Reviewing the push…", variant: "info", duration: 2_000 })
+/** The confirmation's question: every branch and where it goes. */
+function question(result: PushResult): string {
+  const destinations = result.members
+    .filter((m) => m.status === "ready")
+    .map((m) => `${m.name}: ${m.branch} to ${m.remote}/${m.dest}`)
+  return [...destinations, "", "Uncommitted work is not included."].join("\n")
+}
+
+export interface PushFlow {
+  toast: Toast
+  confirm: Dialog["confirm"]
+  /** Whether the agent is working, when actions that change things wait. */
+  busy: () => boolean
+  /** Asks the server half for a review. */
+  fetch: () => Promise<PushReview>
+  /** Asks the server half to push what a token stands for. */
+  push: (token: string) => Promise<PushDone>
+  /** Shows a review. `onPush` is absent when there is nothing to push. */
+  show: (review: PushReview, onPush?: () => void) => void
+  showResult: (done: PushDone) => void
+}
+
+/** Shows a review, offering to push it when the server issued a token for it. */
+function present(flow: PushFlow, review: PushReview) {
+  const { token } = review
+  flow.show(review, token ? () => void confirmPush(flow, review.review, token) : undefined)
+}
+
+/**
+ * Asks once more, naming the branches, and pushes. If the session changed since
+ * the review, nothing is pushed and the new review is shown, to be confirmed in
+ * its turn. It never rejects.
+ */
+async function confirmPush(flow: PushFlow, planned: PushResult, token: string): Promise<void> {
+  const waiting = () => {
+    if (!flow.busy()) return false
+    const message = "The agent is working. Push once it has finished."
+    flow.toast.show({ message, variant: "warning" })
+    return true
+  }
+  if (waiting()) return
+
+  const confirmed = await flow.confirm({
+    title: `Push ${branches(readyCount(planned))}?`,
+    message: question(planned),
+    label: { confirm: "Push" },
+  })
+  if (!confirmed || waiting()) return
+
+  flow.toast.show({ message: "Pushing…", variant: "info", duration: 3_000 })
   try {
-    show(await fetch())
+    flow.showResult(await flow.push(token))
   } catch (error) {
-    toast.show({ title: "The push could not be reviewed", message: messageOf(error), variant: "error" })
+    const { type, data } = (error ?? {}) as { type?: string; data?: PushReview }
+    if (type === "plan_changed" && data?.review) {
+      const message = "The session changed since that review, so nothing was pushed. Check this one."
+      flow.toast.show({ message, variant: "warning" })
+      present(flow, data)
+    } else if (type === "expired_token") {
+      flow.toast.show({ message: "That review expired, so nothing was pushed.", variant: "warning" })
+      await showReview(flow)
+    } else {
+      flow.toast.show({ title: "The push did not complete", message: messageOf(error), variant: "error" })
+    }
+  }
+}
+
+/**
+ * Fetches a review and shows it, from which the push can be confirmed. It never
+ * rejects.
+ */
+export async function showReview(flow: PushFlow): Promise<void> {
+  flow.toast.show({ message: "Reviewing the push…", variant: "info", duration: 2_000 })
+  try {
+    present(flow, await flow.fetch())
+  } catch (error) {
+    flow.toast.show({ title: "The push could not be reviewed", message: messageOf(error), variant: "error" })
   }
 }

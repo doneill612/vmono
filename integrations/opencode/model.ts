@@ -366,3 +366,13 @@ export function parsePushResult(stdout: string): PushResult | undefined {
 export function messageOf(error: unknown): string {
   return (error as { message?: string } | undefined)?.message ?? String(error)
 }
+
+/** What the `push` RPC method returns. */
+export interface PushDone {
+  /** What became of each member. */
+  result: PushResult
+  /** 0 when all went well, 1 when git refused a member, 2 when one was blocked. */
+  exitCode: number
+  /** The end of what vmono said on the way, when it did not exit with 0. */
+  message?: string
+}

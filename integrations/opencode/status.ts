@@ -55,13 +55,18 @@ const defaultCacheMs = 1_000
  *
  * A failure outside a session is reported as being outside one, so that a
  * missing or old vmono shows nowhere but where it matters.
+ *
+ * `invalidate` is for when something is known to have changed: later calls read
+ * again, whatever was cached or under way.
  */
 export function createStatusSource(
   run: Runner,
   { directory, signal, cacheMs = defaultCacheMs, now = Date.now }: StatusSourceOptions,
-): () => Promise<StatusOutcome> {
+): (() => Promise<StatusOutcome>) & { invalidate: () => void } {
   let running: Promise<StatusOutcome> | undefined
   let cached: { result: StatusResult } | undefined
+  /** Counts invalidations, so that a run started before one is not kept. */
+  let generation = 0
 
   const read = async (): Promise<StatusOutcome> => {
     try {
@@ -87,15 +92,27 @@ export function createStatusSource(
     return { ok: true, result: { kind: "outside", refreshedAt: now() } }
   }
 
-  return () => {
+  const status = (): Promise<StatusOutcome> => {
     if (cached && now() - cached.result.refreshedAt < cacheMs) {
       return Promise.resolve({ ok: true, result: cached.result })
     }
-    running ??= readWhereItMatters().then((outcome) => {
-      running = undefined
-      cached = outcome.ok ? outcome : undefined
+    if (running) return running
+    const started = generation
+    const reading = readWhereItMatters().then((outcome) => {
+      if (started === generation) {
+        running = undefined
+        cached = outcome.ok ? outcome : undefined
+      }
       return outcome
     })
-    return running
+    running = reading
+    return reading
   }
+  return Object.assign(status, {
+    invalidate: () => {
+      generation++
+      running = undefined
+      cached = undefined
+    },
+  })
 }

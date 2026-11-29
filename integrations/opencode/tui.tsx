@@ -6,11 +6,19 @@
 import { Plugin } from "@opencode/plugin/tui"
 import type { Context } from "@opencode/plugin/tui/context"
 import { createEffect, createMemo, Show, untrack } from "solid-js"
-import { footerSummary, type PushReview, type StatusResult, type View } from "./model.ts"
+import {
+  footerSummary,
+  type Line,
+  type PushDone,
+  type PushResult,
+  type PushReview,
+  type StatusResult,
+  type View,
+} from "./model.ts"
 import { recordNote } from "./note.ts"
 import { StatusPanel, statusPanel } from "./panel.tsx"
 import { PushDialog } from "./push-dialog.tsx"
-import { pushLines, reviewSummary, showReview } from "./review.ts"
+import { branches, pushLines, readyCount, resultSummary, reviewSummary, showReview } from "./review.ts"
 import { Vmono } from "./rpc.ts"
 import { colorOf, directoryOf } from "./screen.ts"
 import { createTracker, type ViewStore } from "./tracker.ts"
@@ -51,8 +59,11 @@ function FooterStatus(props: {
  */
 type AddNote = (directory: string, sessionID: string | undefined, text?: string) => Promise<void>
 
-/** Shows what pushing the session in a directory would do. */
-type ReviewPush = (directory: string) => Promise<void>
+/**
+ * Shows what pushing the session in a directory would do, from which it can be
+ * confirmed. `sessionID` is the OpenCode session on screen, if any.
+ */
+type ReviewPush = (directory: string, sessionID: string | undefined) => Promise<void>
 
 /**
  * The plugin's commands, which OpenCode takes from a component, so this one
@@ -123,14 +134,14 @@ function Commands(props: {
       },
       {
         id: "vmono.push",
-        title: "Vmono: Review push",
+        title: "Vmono: Review and push",
         group: "vmono",
         palette: true,
         slash: { name: "vmono-push" },
         enabled: viewOnScreen()?.kind === "session",
         run: () => {
           const current = directory()
-          if (current) void props.reviewPush(current)
+          if (current) void props.reviewPush(current, sessionID())
         },
       },
     ],
@@ -172,23 +183,29 @@ export default Plugin.define({
       })
     }
 
-    const showPlan = ({ review }: PushReview) => {
+    const showPush = (title: string, result: PushResult, summary: Line[], onConfirm?: () => void) => {
+      const hint = onConfirm ? `enter push ${branches(readyCount(result))} · esc close` : "esc close"
       context.ui.dialog.show(() => (
         <PushDialog
           context={context}
-          title={`Push ${review.package} / ${review.session}`}
-          members={pushLines(review)}
-          summary={reviewSummary(review)}
-          hint="esc close"
+          title={`${title}: ${result.package} / ${result.session}`}
+          members={pushLines(result)}
+          summary={summary}
+          hint={hint}
+          onConfirm={onConfirm}
         />
       ))
       context.ui.dialog.set({ size: "large" })
     }
-    const reviewPush: ReviewPush = (directory) =>
+    const reviewPush: ReviewPush = (directory, sessionID) =>
       showReview({
         toast: context.ui.toast,
+        confirm: (options) => context.ui.dialog.confirm(options),
+        busy: () => sessionID !== undefined && context.data.session.status(sessionID) === "running",
         fetch: async () => (await vmono.reviewPush({}, { location: { directory } })) as PushReview,
-        show: showPlan,
+        push: async (token) => (await vmono.push({ token }, { location: { directory } })) as PushDone,
+        show: ({ review }, onPush) => showPush("Push review", review, reviewSummary(review), onPush),
+        showResult: (done) => showPush("Push results", done.result, resultSummary(done)),
       })
 
     const removeFooter = context.ui.slot({
