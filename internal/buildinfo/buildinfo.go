@@ -4,7 +4,7 @@ package buildinfo
 import "runtime/debug"
 
 // version is the release version, stamped at link time by GoReleaser and the
-// Makefile:
+// justfile:
 //
 //	-ldflags "-X github.com/doneill612/vmono/internal/buildinfo.version=v0.1.0"
 //
