@@ -42,6 +42,54 @@ function FooterStatus(props: {
   )
 }
 
+/**
+ * The plugin's commands, which OpenCode takes from a component, so this one
+ * renders nothing and lives as long as the app does. They are offered only
+ * where the directory on screen is in a vmono session, which it reads for
+ * itself, whether or not a footer is showing.
+ */
+function Commands(props: { context: Context; store: ViewStore; refresh: (directory: string) => Promise<void> }) {
+  const directory = createMemo(() => {
+    const route = props.context.ui.router.current()
+    if (route.type === "plugin") return undefined
+    return directoryOf(props.context, route.type === "session" ? route.sessionID : undefined)
+  })
+  createEffect(() => {
+    const current = directory()
+    if (current) untrack(() => void props.refresh(current))
+  })
+  const inVmonoSession = () => {
+    const current = directory()
+    const kind = current ? props.store.get(current)?.kind : undefined
+    return kind !== undefined && kind !== "outside"
+  }
+  const openStatus = () => {
+    if (props.context.ui.panel.open(statusPanel)) return
+    props.context.ui.toast.show({
+      message: "vmono status opens beside a conversation. Send a first message, then try again.",
+      variant: "info",
+    })
+  }
+
+  // OpenCode redoes the layer when what this reads changes, so availability is
+  // given as a value worked out here.
+  props.context.keymap.layer(() => ({
+    mode: "global",
+    commands: [
+      {
+        id: "vmono.status",
+        title: "Vmono: Session status",
+        group: "vmono",
+        palette: true,
+        slash: { name: "vmono-status" },
+        enabled: inVmonoSession(),
+        run: openStatus,
+      },
+    ],
+  }))
+  return null
+}
+
 export default Plugin.define({
   id: "vmono.tui",
   setup(context) {
@@ -77,28 +125,10 @@ export default Plugin.define({
         </Show>
       ),
     })
-    /** Whether the OpenCode session on screen is working in a vmono session. */
-    const inVmonoSession = () => {
-      const route = context.ui.router.current()
-      if (route.type !== "session") return false
-      const directory = directoryOf(context, route.sessionID)
-      const kind = directory ? store.get(directory)?.kind : undefined
-      return kind !== undefined && kind !== "outside"
-    }
-    context.keymap.layer(() => ({
-      mode: "global",
-      commands: [
-        {
-          id: "vmono.status",
-          title: "Vmono: Session status",
-          group: "vmono",
-          palette: true,
-          slash: { name: "vmono-status" },
-          enabled: inVmonoSession,
-          run: () => void context.ui.panel.open(statusPanel),
-        },
-      ],
-    }))
+    const removeCommands = context.ui.slot({
+      append: "app",
+      render: () => <Commands context={context} store={store} refresh={refresh} />,
+    })
     // There is no polling. The state is read again when the agent finishes and
     // when the plugin itself changes something.
     const stopExecutions = context.data.on("session.execution.succeeded", (event) => {
@@ -110,6 +140,7 @@ export default Plugin.define({
       stopChanges()
       stopExecutions()
       context.ui.panel.close()
+      removeCommands()
       removePanel()
       removeFooter()
     }

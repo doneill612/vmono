@@ -78,7 +78,7 @@ export function StatusPanel(props: {
   props.context.keymap.layer(() => ({
     mode: "global",
     priority: 1,
-    enabled: () => props.input.focused,
+    enabled: props.input.focused,
     commands: [
       { title: "Refresh vmono status", bind: "r", run: refresh },
       { title: "Toggle full screen", bind: "f", run: () => props.input.toggleFullscreen() },
