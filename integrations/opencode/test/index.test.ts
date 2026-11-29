@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createPlugin } from "../index.ts"
 import { RunError, type Runner, type RunOptions, type RunResult } from "../runner.ts"
+import { sessionDirectory } from "./session-directory.ts"
 
 /**
  * Loads the plugin against just enough of OpenCode's context, with `answer`
@@ -9,7 +10,7 @@ import { RunError, type Runner, type RunOptions, type RunResult } from "../runne
  * registered. The context holds only what the plugin may use: reaching for
  * anything else, such as the session or tool hooks, fails.
  */
-async function load(answer: () => Promise<RunResult>) {
+async function load(answer: () => Promise<RunResult>, directory = "/pkg/session") {
   const calls: { args: readonly string[]; options: RunOptions }[] = []
   const run: Runner = (args, options) => {
     calls.push({ args, options })
@@ -17,7 +18,7 @@ async function load(answer: () => Promise<RunResult>) {
   }
   const methods = new Map<string, (input: unknown, call: unknown) => Promise<unknown>>()
   const ctx = {
-    location: { directory: "/pkg/session" },
+    location: { directory },
     rpc: {
       register: async (_definition: unknown, handlers: Record<string, never>) => {
         for (const [name, handler] of Object.entries(handlers)) methods.set(name, handler)
@@ -66,6 +67,6 @@ test("answers the status method with the session in its directory", async () => 
 })
 
 test("answers the status method with a declared error when vmono is missing", async () => {
-  const plugin = await load(() => Promise.reject(new RunError("unavailable", "not found")))
+  const plugin = await load(() => Promise.reject(new RunError("unavailable", "not found")), sessionDirectory())
   assert.deepEqual(await plugin.call("status"), { type: "unavailable", message: "not found" })
 })

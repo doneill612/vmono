@@ -1,6 +1,8 @@
 /**
  * The server half's view of the session's live state.
  */
+import { existsSync } from "node:fs"
+import path from "node:path"
 import { parseStatus, type StatusResult } from "./model.ts"
 import { RunError, type Runner } from "./runner.ts"
 
@@ -19,6 +21,18 @@ export interface StatusSourceOptions {
   now?: () => number
 }
 
+/**
+ * Whether a directory is in a vmono session: it or a parent holds
+ * .vmono/session.toml. vmono answers this itself; the plugin asks only when
+ * vmono gave no answer, to know whether that is worth reporting.
+ */
+export function inSession(directory: string): boolean {
+  for (let dir = directory; ; dir = path.dirname(dir)) {
+    if (existsSync(path.join(dir, ".vmono", "session.toml"))) return true
+    if (path.dirname(dir) === dir) return false
+  }
+}
+
 const defaultCacheMs = 1_000
 
 /**
@@ -26,6 +40,9 @@ const defaultCacheMs = 1_000
  * Reading runs git in every member, so callers that ask at once share one run,
  * and a result is reused for a moment afterwards. A failure is not reused. It
  * never rejects.
+ *
+ * A failure outside a session is reported as being outside one, so that a
+ * missing or old vmono shows nowhere but where it matters.
  */
 export function createStatusSource(
   run: Runner,
@@ -57,11 +74,17 @@ export function createStatusSource(
     }
   }
 
+  const readWhereItMatters = async (): Promise<StatusOutcome> => {
+    const outcome = await read()
+    if (outcome.ok || inSession(directory)) return outcome
+    return { ok: true, result: { kind: "outside", refreshedAt: now() } }
+  }
+
   return () => {
     if (cached && now() - cached.result.refreshedAt < cacheMs) {
       return Promise.resolve({ ok: true, result: cached.result })
     }
-    running ??= read().then((outcome) => {
+    running ??= readWhereItMatters().then((outcome) => {
       running = undefined
       cached = outcome.ok ? outcome : undefined
       return outcome

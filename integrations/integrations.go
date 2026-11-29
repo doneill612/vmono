@@ -29,7 +29,7 @@ import (
 	"sort"
 )
 
-//go:embed tmux herdr opencode/*.ts
+//go:embed tmux herdr opencode/*.ts opencode/tui.tsx
 var files embed.FS
 
 // Env is where an integration reads and writes. The CLI fills it from the

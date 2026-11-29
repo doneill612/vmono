@@ -1,8 +1,12 @@
 import assert from "node:assert/strict"
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import path from "node:path"
 import { test } from "node:test"
 import { parseStatus } from "../model.ts"
 import { RunError, type Runner, type RunResult } from "../runner.ts"
-import { createStatusSource } from "../status.ts"
+import { createStatusSource, inSession } from "../status.ts"
+import { sessionDirectory } from "./session-directory.ts"
 
 const session = { package: "pay", session: "fix", path: "/p/fix", branch: "fix", state: "in-progress", members: [] }
 
@@ -18,6 +22,25 @@ test("rejects anything else", () => {
   }
 })
 
+test("finds a session from the directory or any parent of it", () => {
+  const dir = sessionDirectory()
+  const member = path.join(dir, "api", "src")
+  mkdirSync(member, { recursive: true })
+  assert.equal(inSession(dir), true)
+  assert.equal(inSession(member), true)
+
+  const elsewhere = mkdtempSync(path.join(tmpdir(), "vmono-elsewhere-"))
+  mkdirSync(path.join(elsewhere, ".vmono"))
+  writeFileSync(path.join(elsewhere, ".vmono", "package.toml"), "")
+  assert.equal(inSession(elsewhere), false)
+})
+
+test("reports no failure outside a session", async () => {
+  const run: Runner = () => Promise.reject(new RunError("unavailable", "not found"))
+  const read = createStatusSource(run, { directory: tmpdir(), now: () => 7 })
+  assert.deepEqual(await read(), { ok: true, result: { kind: "outside", refreshedAt: 7 } })
+})
+
 /** A source whose runs finish when the test says, on a clock the test moves. */
 function controlled() {
   const runs: PromiseWithResolvers<RunResult>[] = []
@@ -27,7 +50,7 @@ function controlled() {
     return pending.promise
   }
   const clock = { time: 0 }
-  const read = createStatusSource(run, { directory: "/p/fix", cacheMs: 100, now: () => clock.time })
+  const read = createStatusSource(run, { directory: sessionDirectory(), cacheMs: 100, now: () => clock.time })
   const finish = (stdout: string, code = 0, stderr = "") => runs.at(-1)!.resolve({ code, stdout, stderr })
   return { runs, clock, read, finish }
 }

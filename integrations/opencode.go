@@ -35,10 +35,10 @@ const openCodeEntry = "index.ts"
 // writing or removing through it would change whatever it points at.
 var openCodeIntegration = Integration{
 	Name:      "opencode",
-	Summary:   "an OpenCode 2 plugin for vmono sessions",
+	Summary:   "an OpenCode 2 plugin that shows each session's state in OpenCode's UI",
 	Tool:      "opencode",
 	Reload:    "opencode service restart",
-	Files:     []string{openCodeEntry, "model.ts", "rpc.ts", "runner.ts", "status.ts"},
+	Files:     []string{openCodeEntry, "model.ts", "rpc.ts", "runner.ts", "status.ts", "tracker.ts", "tui.tsx"},
 	header:    openCodeHeader,
 	install:   installOpenCode,
 	uninstall: uninstallOpenCode,

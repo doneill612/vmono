@@ -108,3 +108,76 @@ export function parseStatus(stdout: string): StatusSnapshot | undefined {
     typeof fields.package === "string" && typeof fields.session === "string" && Array.isArray(fields.members)
   return isSession ? { kind: "session", session: value as SessionStatus } : undefined
 }
+
+/** What the terminal knows about one directory. */
+export type View =
+  | StatusResult
+  /** The state of a session could not be fetched; the server says why. */
+  | { kind: "failed"; message: string }
+
+/** How much attention a summary asks for, named after OpenCode's theme colors. */
+export type Tone = "error" | "warning" | "info" | "success" | "muted"
+
+/** One line about a session. */
+export interface Summary {
+  text: string
+  tone: Tone
+}
+
+/** The footer holds one line, so only the most pressing things are named. */
+const footerItems = 2
+
+/**
+ * Says how a session stands in a few words: its name, then the most pressing
+ * things about it. In order, those are members that are missing or cannot be
+ * read, rebases under way, uncommitted files, members whose branch cannot
+ * simply be pushed, and commits waiting to be. Only a session with none of
+ * these is called pushed or merged. The tone is that of the first thing named.
+ */
+export function summarize(session: SessionStatus): Summary {
+  const active = session.members.filter((m) => m.mode === "active")
+  const items: Summary[] = []
+  const add = (count: number, label: string, tone: Tone) => {
+    if (count > 0) items.push({ text: `${count} ${label}`, tone })
+  }
+  const total = (members: MemberStatus[], of: (m: MemberStatus) => number) =>
+    members.reduce((sum, m) => sum + of(m), 0)
+  const publishing = (publish: Publish) => active.filter((m) => m.publish === publish).length
+
+  add(session.members.filter((m) => m.missing).length, "missing", "error")
+  add(session.members.filter((m) => !m.missing && m.error).length, "unreadable", "error")
+  add(session.members.filter((m) => m.rebasing).length, "rebasing", "warning")
+  add(total(session.members, (m) => m.dirty + m.untracked), "dirty", "info")
+  add(publishing("diverged"), "diverged", "warning")
+  add(publishing("behind"), "behind", "warning")
+  add(publishing("remote-deleted"), "remote deleted", "warning")
+  add(
+    total(active, (m) => (m.publish === "unpushed" ? m.unpushed : m.publish === "unpublished" ? m.own_commits : 0)),
+    "to push",
+    "info",
+  )
+
+  if (items.length === 0) {
+    const done = session.state === "pushed" || session.state === "merged"
+    items.push(done ? { text: session.state!, tone: "success" } : { text: "no changes", tone: "muted" })
+  }
+  const named = items.slice(0, footerItems)
+  return {
+    text: [`vmono ${session.session}`, ...named.map((item) => item.text)].join(" · "),
+    tone: named[0].tone,
+  }
+}
+
+/** The footer's line for a directory, or nothing where the plugin should not show. */
+export function footerSummary(view: View | undefined): Summary | undefined {
+  switch (view?.kind) {
+    case "session":
+      return summarize(view.session)
+    case "unreadable":
+      return { text: "vmono: session unreadable", tone: "error" }
+    case "failed":
+      return { text: "vmono unavailable", tone: "error" }
+    default:
+      return undefined
+  }
+}
