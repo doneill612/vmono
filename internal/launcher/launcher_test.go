@@ -82,7 +82,15 @@ func testLaunch() *harness.Launch {
 	}
 }
 
+// outsideHerdr clears HERDR_ENV for the duration of a test, so the auto
+// launcher only weighs TMUX even when the tests themselves run inside herdr.
+func outsideHerdr(t *testing.T) {
+	t.Helper()
+	t.Setenv("HERDR_ENV", "")
+}
+
 func TestResolve(t *testing.T) {
+	outsideHerdr(t)
 	origLook := lookPath
 	t.Cleanup(func() { lookPath = origLook })
 	have := func(string) (string, error) { return "/usr/bin/tmux", nil }
@@ -258,6 +266,7 @@ func TestTmuxNoSwitchLeavesTheUserInPlace(t *testing.T) {
 // TestResolveCarriesTheSwitchSetting pins that tmux_switch = false reaches
 // the launcher, for both an explicit tmux launcher and auto.
 func TestResolveCarriesTheSwitchSetting(t *testing.T) {
+	outsideHerdr(t)
 	origLook := lookPath
 	lookPath = func(string) (string, error) { return "/usr/bin/tmux", nil }
 	t.Cleanup(func() { lookPath = origLook })
