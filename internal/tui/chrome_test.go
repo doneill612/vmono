@@ -57,13 +57,13 @@ func TestTopBarShowsCrumbsAndSummary(t *testing.T) {
 
 func TestFooterListsKeysAndDropsThemWhenNarrow(t *testing.T) {
 	hints := []hint{{"enter", "actions"}, {"n", "new"}, {"/", "filter"}, {"?", "help"}}
-	wide := ansi.Strip(renderFooter(80, hints, "", false))
+	wide := ansi.Strip(renderFooter(80, hints, "", false, footerStatus{}))
 	for _, h := range hints {
 		if !strings.Contains(wide, h.key+" "+h.label) {
 			t.Errorf("footer missing %q: %q", h.key, wide)
 		}
 	}
-	narrow := renderFooter(24, hints, "", false)
+	narrow := renderFooter(24, hints, "", false, footerStatus{})
 	if lipgloss.Width(narrow) != 24 {
 		t.Fatalf("narrow footer is %d wide", lipgloss.Width(narrow))
 	}
@@ -74,8 +74,29 @@ func TestFooterListsKeysAndDropsThemWhenNarrow(t *testing.T) {
 
 func TestFooterNoticeTakesRoomFromTheKeys(t *testing.T) {
 	hints := []hint{{"enter", "actions"}, {"n", "new"}, {"/", "filter"}}
-	s := ansi.Strip(renderFooter(60, hints, "fetched 2 member(s)", false))
+	s := ansi.Strip(renderFooter(60, hints, "fetched 2 member(s)", false, footerStatus{}))
 	if lipgloss.Width(s) != 60 || !strings.Contains(s, "fetched 2 member(s)") || !strings.Contains(s, "enter actions") {
 		t.Errorf("footer = %q", s)
+	}
+}
+
+// TestFooterStatusGivesWayToKeysAndNotices checks that a standing status
+// shortens, then disappears, before a key is dropped, and that a notice
+// replaces it.
+func TestFooterStatusGivesWayToKeysAndNotices(t *testing.T) {
+	hints := []hint{{"enter", "actions"}, {"n", "new"}}
+	status := footerStatus{styleDim, []string{"the long way of saying it", "short"}}
+	for w, want := range map[int]string{60: "the long way of saying it", 30: "short", 24: ""} {
+		s := ansi.Strip(renderFooter(w, hints, "", false, status))
+		if lipgloss.Width(s) != w || !strings.Contains(s, "enter actions  n new") {
+			t.Errorf("footer at %d = %q", w, s)
+		}
+		if got := strings.TrimSpace(strings.SplitN(s, "n new", 2)[1]); got != want {
+			t.Errorf("status at %d = %q, want %q", w, got, want)
+		}
+	}
+	s := ansi.Strip(renderFooter(60, hints, "fetched 2 member(s)", false, status))
+	if !strings.Contains(s, "fetched") || strings.Contains(s, "long way") {
+		t.Errorf("a notice should replace the status: %q", s)
 	}
 }

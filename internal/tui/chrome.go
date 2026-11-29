@@ -114,10 +114,36 @@ func renderTopBar(w int, crumbs []string, summary string) string {
 // renderRule draws a full-width dim rule.
 func renderRule(w int) string { return styleDim.Render(strings.Repeat("─", w)) }
 
+// renderHints draws as many of the keys, from the first, as fit in avail
+// cells, after a space of margin.
+func renderHints(hints []hint, avail int) string {
+	line := " "
+	for i, h := range hints {
+		item := styleLabel.Render(h.key) + " " + styleDim.Render(h.label)
+		if i > 0 {
+			item = "  " + item
+		}
+		if lipgloss.Width(line)+lipgloss.Width(item) > avail {
+			break
+		}
+		line += item
+	}
+	return line
+}
+
+// footerStatus is something the footer says for as long as it holds, as
+// opposed to a notice. texts are the ways of saying it, longest first.
+type footerStatus struct {
+	style lipgloss.Style
+	texts []string
+}
+
 // renderFooter draws the bottom line: the keys worth knowing here at the
 // left, as many as fit, and the notice at the right. A notice takes room from
 // the keys rather than the other way round, since it is what just happened.
-func renderFooter(w int, hints []hint, notice string, isErr bool) string {
+// Without a notice the status goes there, in the longest form that leaves room
+// for every key; when none does, it is left out.
+func renderFooter(w int, hints []hint, notice string, isErr bool, status footerStatus) string {
 	right := ""
 	if notice != "" {
 		st := styleOK
@@ -125,19 +151,16 @@ func renderFooter(w int, hints []hint, notice string, isErr bool) string {
 			st = styleErr
 		}
 		right = st.Render(truncate(notice, max(w-6, 1))) + " "
-	}
-	left := " "
-	avail := w - lipgloss.Width(right) - 2
-	for i, h := range hints {
-		item := styleLabel.Render(h.key) + " " + styleDim.Render(h.label)
-		if i > 0 {
-			item = "  " + item
+	} else {
+		room := w - lipgloss.Width(renderHints(hints, w)) - 3
+		for _, text := range status.texts {
+			if lipgloss.Width(text) <= room {
+				right = status.style.Render(text) + " "
+				break
+			}
 		}
-		if lipgloss.Width(left)+lipgloss.Width(item) > avail {
-			break
-		}
-		left += item
 	}
+	left := renderHints(hints, w-lipgloss.Width(right)-2)
 	space := w - lipgloss.Width(left) - lipgloss.Width(right)
 	if space < 1 {
 		return clip(left, w)

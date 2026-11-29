@@ -12,11 +12,13 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/doneill612/vmono/internal/buildinfo"
 	"github.com/doneill612/vmono/internal/config"
 	"github.com/doneill612/vmono/internal/core"
 	"github.com/doneill612/vmono/internal/harness"
 	"github.com/doneill612/vmono/internal/launcher"
 	"github.com/doneill612/vmono/internal/pkginit"
+	"github.com/doneill612/vmono/internal/selfupdate"
 )
 
 // LaunchRequest asks the caller to start a harness at a session once the
@@ -154,6 +156,8 @@ type App struct {
 	bar      cmdBar
 	notice   string
 	noticeEr bool
+	// updates is the check for a newer vmono, reported in the footer.
+	updates updateCheck
 }
 
 // NewApp builds the app. It opens first-run setup when no config exists,
@@ -186,7 +190,7 @@ func (a *App) indexOf(s screen) int {
 
 // Init implements tea.Model.
 func (a *App) Init() tea.Cmd {
-	cmds := []tea.Cmd{a.pollAgents()}
+	cmds := []tea.Cmd{a.pollAgents(), a.lookForUpdate()}
 	for _, s := range a.stack {
 		cmds = append(cmds, s.Init())
 	}
@@ -266,6 +270,9 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, a.pollAgents()
 	case agentStateMsg:
 		return a, a.receiveAgents(m)
+	case updateMsg:
+		a.receiveUpdate(m)
+		return a, nil
 	case reloadMsg:
 		return a, a.updateTop(refreshMsg{})
 	case sortMsg:
@@ -444,7 +451,7 @@ func (a *App) View() string {
 		dw, dh := lipgloss.Width(firstLine(d)), strings.Count(d, "\n")+1
 		body = overlay(body, d, max((w-dw)/2, 0), max((bodyH-dh)/2, 0))
 	}
-	parts = append(parts, body, renderFooter(w, a.footer(), a.notice, a.noticeEr))
+	parts = append(parts, body, renderFooter(w, a.footer(), a.notice, a.noticeEr, a.updateStatus()))
 	return strings.Join(parts, "\n")
 }
 
@@ -654,6 +661,10 @@ func Run() error {
 		app.openReview(review)
 		if launcher.HasLive(cfg) {
 			app.watchAgents(launcher.TakeLive)
+		}
+		// A "dev" build has no version to compare releases with.
+		if current := buildinfo.Version(); cfg.CheckForUpdates && selfupdate.Comparable(current) {
+			app.checkUpdates(current, latestRelease)
 		}
 		final, err := tea.NewProgram(app, tea.WithAltScreen()).Run()
 		if err != nil {
