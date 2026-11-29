@@ -936,6 +936,52 @@ func TestHookSessionStart(t *testing.T) {
 	}
 }
 
+func TestHookStatus(t *testing.T) {
+	env := testutil.NewEnv(t)
+	a := env.NewSource(t, "alpha")
+	out, stderr, err := run(t, "new", "work", "--active", a, "--session", "s1")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	dir := strings.TrimSpace(out)
+
+	// From inside a member of the session it prints what `status --json` does.
+	t.Chdir(filepath.Join(dir, "alpha"))
+	testutil.WriteFile(t, filepath.Join(dir, "alpha", "wip"), "x")
+	got, _, err := run(t, "hook", "status")
+	if err != nil {
+		t.Fatal(err)
+	}
+	statusOut, _, err := run(t, "status", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != statusOut {
+		t.Errorf("hook status =\n%s\nwant\n%s", got, statusOut)
+	}
+
+	// Outside a session it prints an empty object: in a package directory with
+	// exactly one session, and in an unrelated one.
+	for _, where := range []string{filepath.Dir(dir), env.Root} {
+		t.Chdir(where)
+		got, stderr, err := run(t, "hook", "status")
+		if err != nil || got != "{}\n" || stderr != "" {
+			t.Errorf("outside a session (%s): out %q, stderr %q, err %v", where, got, stderr, err)
+		}
+	}
+
+	// In a session that cannot be read it says why, and still succeeds.
+	testutil.WriteFile(t, filepath.Join(dir, ".vmono", "session.toml"), "not toml [")
+	t.Chdir(dir)
+	got, _, err = run(t, "hook", "status")
+	if err != nil || !strings.Contains(got, `"error": "`) {
+		t.Errorf("unreadable session: out %q, err %v", got, err)
+	}
+	if got, _, err := run(t, "hook", "session-start"); err != nil || got != "" {
+		t.Errorf("session-start in an unreadable session: out %q, err %v", got, err)
+	}
+}
+
 func TestHookIsHiddenFromHelp(t *testing.T) {
 	testutil.NewEnv(t)
 	out, _, err := run(t, "--help")

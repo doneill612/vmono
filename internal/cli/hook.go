@@ -1,7 +1,12 @@
 package cli
 
 import (
+	"os"
+
 	"github.com/spf13/cobra"
+
+	"github.com/doneill612/vmono/internal/core"
+	"github.com/doneill612/vmono/internal/manifest"
 )
 
 // newHookCmd builds `vmono hook`, the entry points that harness integrations
@@ -13,8 +18,71 @@ func newHookCmd() *cobra.Command {
 		Short:  "Entry points that harness integrations call",
 		Hidden: true,
 	}
-	cmd.AddCommand(newHookSessionStartCmd())
+	cmd.AddCommand(newHookSessionStartCmd(), newHookStatusCmd())
 	return cmd
+}
+
+// currentSessionStatus returns the live status of the session the working
+// directory is in, for the hooks. Outside a session it returns nil and no
+// error, including in a package directory with a single session, which
+// `vmono status` would fall back to. An error means the working directory is
+// in a session whose state cannot be read.
+func currentSessionStatus() (*core.SessionStatus, error) {
+	wd, err := os.Getwd()
+	if err != nil {
+		return nil, nil
+	}
+	if _, err := manifest.FindSession(wd); err != nil {
+		return nil, nil
+	}
+	c, err := loadCore()
+	if err != nil {
+		return nil, err
+	}
+	// ResolveContext returns a session only when the working directory is
+	// inside one, unlike ResolveSession, which falls back to a package's sole
+	// session.
+	_, s, err := c.ResolveContext("")
+	if err != nil || s == nil {
+		return nil, err
+	}
+	st := c.Status(s)
+	return &st, nil
+}
+
+// hookStatusFailure is what `vmono hook status` prints inside a session whose
+// state cannot be read.
+type hookStatusFailure struct {
+	Error string `json:"error"`
+}
+
+// newHookStatusCmd builds `vmono hook status`, which the OpenCode plugin runs
+// to show a session's state. It prints one JSON object, always with exit
+// status 0:
+//
+//   - in a session, the same object as `vmono status --json`;
+//   - outside a session, {}, so a plugin loaded everywhere knows to stay quiet;
+//   - in a session that cannot be read, {"error": "..."}, so the plugin can
+//     say something is wrong.
+func newHookStatusCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "status",
+		Short: "Print the current session's live state as JSON",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			st, err := currentSessionStatus()
+			var out any = struct{}{}
+			switch {
+			case err != nil:
+				out = hookStatusFailure{Error: err.Error()}
+			case st != nil:
+				out = st
+			}
+			// A failed write has nowhere to be reported.
+			_ = printJSON(cmd.OutOrStdout(), out)
+			return nil
+		},
+	}
 }
 
 // newHookSessionStartCmd builds `vmono hook session-start`, which the Claude
@@ -33,20 +101,13 @@ func newHookSessionStartCmd() *cobra.Command {
 		Short: "Print the current session's live state as context for an agent",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := loadCore()
-			if err != nil {
-				return nil
-			}
-			// ResolveContext returns a session only when the working
-			// directory is inside one, unlike ResolveSession, which falls
-			// back to a package's sole session.
-			_, s, err := c.ResolveContext("")
-			if err != nil || s == nil {
+			st, err := currentSessionStatus()
+			if err != nil || st == nil {
 				return nil
 			}
 			out := cmd.OutOrStdout()
 			fprintf(out, "You are working inside a vmono session. Its state right now:\n\n")
-			if err := writeStatusText(out, c.Status(s)); err != nil {
+			if err := writeStatusText(out, *st); err != nil {
 				return nil
 			}
 			fprintf(out, "\nThe vmono skill explains how to read and update the package. "+
