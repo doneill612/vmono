@@ -38,7 +38,7 @@ Any CLI that takes its working directory as its project can be a harness. The `a
 | Adapter | Generates |
 | --- | --- |
 | `claude-code` | Settings and the [plugin](claude-code-plugin.md) |
-| `opencode` | `opencode.json` and the skill |
+| `opencode` | `opencode.json` and the skill. An optional [plugin](opencode-plugin.md) is installed separately |
 | `agent-skills` | The skill under `.agents/skills/`, for Codex and Pi |
 | none | Nothing beyond `AGENTS.md` |
 

@@ -88,6 +88,12 @@ test *args: vet
 vet:
     go vet ./...
 
+# Type-check and test the OpenCode plugin (needs Node 24 or newer)
+[working-directory: 'integrations/opencode']
+plugin-check:
+    npm ci --no-audit --no-fund
+    npm run check
+
 # Dry-run the release build into dist/ (needs goreleaser)
 snapshot:
     goreleaser release --snapshot --clean

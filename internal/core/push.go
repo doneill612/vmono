@@ -40,6 +40,10 @@ type MemberPush struct {
 	// Branch is the branch the member is on in the session, which is the one
 	// that gets pushed.
 	Branch string `json:"branch"`
+	// Head is the commit at the tip of Branch when the push was planned, which
+	// is what gets published. Comparing it tells whether a branch has moved
+	// since a review, even when it has as many commits as before.
+	Head string `json:"head,omitempty"`
 	// Remote is the remote the branch goes to, and Dest its name there, which
 	// is Branch unless the branch tracks a differently named remote branch.
 	Remote string `json:"remote,omitempty"`
@@ -204,6 +208,10 @@ func planPushMember(s *Session, mem manifest.Member, p *pushing) {
 	p.src = src
 	if !gitx.BranchExists(src, p.Branch) {
 		p.block("its branch %s does not exist; run `vmono sync`", p.Branch)
+		return
+	}
+	if p.Head, err = gitx.ResolveRef(src, "refs/heads/"+p.Branch); err != nil {
+		p.block("cannot read its branch: %v", err)
 		return
 	}
 	wt := s.MemberDir(mem)

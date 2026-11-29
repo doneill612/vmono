@@ -18,6 +18,7 @@ func newDoctorCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			c.OpenCodePlugin = openCodePluginState
 			res, err := c.Doctor(fix)
 			if err != nil {
 				return err
@@ -30,8 +31,11 @@ func newDoctorCmd() *cobra.Command {
 			} else {
 				for _, f := range res.Findings {
 					state := "found"
-					if f.Fixed {
+					switch {
+					case f.Fixed:
 						state = "fixed"
+					case f.Informational():
+						state = "note"
 					}
 					who := f.Package
 					if f.Session != "" {

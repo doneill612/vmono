@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"slices"
 
 	"github.com/spf13/cobra"
@@ -11,10 +12,12 @@ import (
 	"github.com/doneill612/vmono/internal/config"
 	"github.com/doneill612/vmono/internal/core"
 	"github.com/doneill612/vmono/internal/paths"
+	"github.com/doneill612/vmono/internal/render"
 )
 
 // integrationEnv builds the integrations.Env for the real user: vmono's
-// config directory, the home directory, $XDG_CONFIG_HOME and $HERDR_CONFIG_PATH.
+// config directory, the home directory, $XDG_CONFIG_HOME, $HERDR_CONFIG_PATH,
+// $OPENCODE_CONFIG_DIR and the OpenCode on PATH.
 func integrationEnv() (integrations.Env, error) {
 	dir, err := paths.ConfigDir()
 	if err != nil {
@@ -24,7 +27,37 @@ func integrationEnv() (integrations.Env, error) {
 	if err != nil {
 		return integrations.Env{}, err
 	}
-	return integrations.Env{ConfigDir: dir, Home: home, XDGConfigHome: os.Getenv("XDG_CONFIG_HOME"), HerdrConfig: os.Getenv("HERDR_CONFIG_PATH")}, nil
+	return integrations.Env{
+		ConfigDir:         dir,
+		Home:              home,
+		XDGConfigHome:     os.Getenv("XDG_CONFIG_HOME"),
+		HerdrConfig:       os.Getenv("HERDR_CONFIG_PATH"),
+		OpenCodeConfigDir: os.Getenv("OPENCODE_CONFIG_DIR"),
+		OpenCodeIsV1:      openCodeIsV1,
+	}, nil
+}
+
+// openCodeIsV1 reports whether the opencode on PATH is older than 2.0. With
+// none on PATH there is nothing to go by, and it reports false.
+func openCodeIsV1() bool {
+	bin, err := exec.LookPath("opencode")
+	return err == nil && !render.OpenCodeV2(bin)
+}
+
+// openCodePluginState reports whether the OpenCode integration is installed
+// and out of date, for doctor. When that cannot be told it reports a current
+// install, so that nothing is said.
+func openCodePluginState() (installed, outdated bool) {
+	e, err := integrationEnv()
+	if err != nil {
+		return true, false
+	}
+	i, err := integrations.Get("opencode")
+	if err != nil {
+		return true, false
+	}
+	st := i.Status(e)
+	return st.Installed, st.Outdated
 }
 
 // newIntegrationCmd builds `vmono integration`, which installs vmono's
@@ -34,7 +67,7 @@ func integrationEnv() (integrations.Env, error) {
 func newIntegrationCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "integration",
-		Short: "Install, remove and list integrations with other tools, such as tmux and herdr",
+		Short: "Install, remove and list integrations with other tools, such as tmux, herdr and OpenCode",
 	}
 	cmd.AddCommand(newIntegrationLsCmd(), newIntegrationInstallCmd(), newIntegrationUninstallCmd(), newIntegrationPrintCmd())
 	return cmd
@@ -85,10 +118,10 @@ func newIntegrationLsCmd() *cobra.Command {
 // pairs with (for tmux, "auto"), unless --no-launcher is given or a launcher
 // other than direct is already set.
 func newIntegrationInstallCmd() *cobra.Command {
-	var noLauncher bool
+	var noLauncher, force bool
 	var key string
 	cmd := &cobra.Command{
-		Use:       "install <name> [--no-launcher] [--key K]",
+		Use:       "install <name> [--no-launcher] [--key K] [--force]",
 		Short:     "Install an integration: write its files and wire them into the tool",
 		Args:      cobra.ExactArgs(1),
 		ValidArgs: integrationNames(),
@@ -100,11 +133,15 @@ func newIntegrationInstallCmd() *cobra.Command {
 			if key != "" && i.Name != "herdr" {
 				return fmt.Errorf("--key is only for the herdr integration")
 			}
+			if force && i.Name != "opencode" {
+				return fmt.Errorf("--force is only for the opencode integration")
+			}
 			e, err := integrationEnv()
 			if err != nil {
 				return err
 			}
 			e.Key = key
+			e.Force = force
 			changes, err := i.Install(e)
 			out := cmd.OutOrStdout()
 			for _, c := range changes {
@@ -141,6 +178,7 @@ func newIntegrationInstallCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&key, "key", "", "herdr: the key that opens vmono (default prefix+shift+v)")
 	cmd.Flags().BoolVar(&noLauncher, "no-launcher", false, "only install the files; leave the launcher setting alone")
+	cmd.Flags().BoolVar(&force, "force", false, "opencode: install even when the opencode on PATH is older than 2.0")
 	return cmd
 }
 

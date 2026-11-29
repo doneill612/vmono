@@ -19,6 +19,7 @@ From the repo root:
 just build          # build to bin/vmono (bin\vmono.exe on Windows)
 just test           # go vet, then go test; arguments go to go test
 just vet            # go vet only
+just plugin-check   # type-check and test the OpenCode plugin (needs Node 24 or newer)
 just install        # build, then install the binary (see Installation)
 just uninstall      # remove the installed binary
 just clean          # remove bin/ and dist/
@@ -31,7 +32,13 @@ Run `just` with no arguments to list the recipes. `PREFIX` or `BINDIR` in the en
 
 Integration tests build throwaway source repos with a bare remote in a temp directory and run real create, edit, sync, migrate and delete cycles. They never touch your config, state or git identity.
 
-CI tests, builds, installs and uninstalls through these recipes on Linux, macOS and Windows, with the oldest supported `just`.
+CI tests, builds, installs and uninstalls through these recipes on Linux, macOS and Windows, with the oldest supported `just`. It runs `just plugin-check` on Linux.
+
+## The OpenCode plugin
+
+The [OpenCode plugin](opencode-plugin.md) is the TypeScript in `integrations/opencode/`. OpenCode runs the sources as they are and supplies what they import, so `package.json` and its dependencies are only for type-checking and tests. The files at the top of that directory are embedded in the binary and installed; a new one must also be listed in `integrations/opencode.go`, which a Go test checks. None may be named `server.ts`, which OpenCode would load in place of `index.ts`.
+
+To try a change, `just install`, run `vmono integration install opencode` and restart OpenCode.
 
 ## The app skill
 

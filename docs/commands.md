@@ -39,7 +39,7 @@ Every read command takes `--json`. Anything that could discard work refuses unle
 | `vmono skill [reference] [--list \| --session]` | Print the [skill](skills.md) that teaches a coding agent to use vmono, one of its references, or the skill used inside a session |
 | `vmono shell-init zsh\|bash\|fish\|pwsh` | Print a `vcd <pkg>[/session]` function |
 | `vmono integration ls [--json]` | List integrations and whether each is installed |
-| `vmono integration install <name> [--no-launcher] [--key K]` | Write an integration's files, wire them into the tool, and turn on its launcher. See [Integrations](integrations.md) |
+| `vmono integration install <name> [--no-launcher] [--key K] [--force]` | Write an integration's files, wire them into the tool, and turn on its launcher if it has one. `--key` is for herdr and `--force` for OpenCode. See [Integrations](integrations.md) |
 | `vmono integration uninstall <name>` | Remove what install added |
 | `vmono integration print <name>` | Print an integration's files instead of installing them |
 

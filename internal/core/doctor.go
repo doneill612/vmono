@@ -11,6 +11,7 @@ import (
 	"github.com/doneill612/vmono/internal/gitx"
 	"github.com/doneill612/vmono/internal/manifest"
 	"github.com/doneill612/vmono/internal/paths"
+	"github.com/doneill612/vmono/internal/render"
 )
 
 // Finding kinds reported by Doctor.
@@ -29,7 +30,12 @@ const (
 	KindOrphanWorktree  = "orphan-worktree"
 	KindStaleInit       = "stale-init"
 	KindIndexRebuilt    = "index"
+	KindOpenCodePlugin  = "opencode-integration"
 )
+
+// openCodeV2 reports whether a harness command is OpenCode 2 or newer. It is a
+// variable so tests can stand in for the binary.
+var openCodeV2 = render.OpenCodeV2
 
 // Finding is one piece of drift Doctor found.
 type Finding struct {
@@ -49,12 +55,18 @@ type DoctorResult struct {
 	Findings []Finding `json:"findings"`
 }
 
-// Remaining counts findings that are still unresolved. The index rebuild is
-// informational and never counts.
+// Informational reports whether a finding is only worth knowing, such as an
+// optional integration that is not installed, rather than drift to repair.
+func (f Finding) Informational() bool {
+	return f.Kind == KindIndexRebuilt || f.Kind == KindOpenCodePlugin
+}
+
+// Remaining counts findings that are still unresolved. Informational ones
+// never count.
 func (r DoctorResult) Remaining() int {
 	n := 0
 	for _, f := range r.Findings {
-		if !f.Fixed && f.Kind != KindIndexRebuilt {
+		if !f.Fixed && !f.Informational() {
 			n++
 		}
 	}
@@ -76,7 +88,9 @@ func (r DoctorResult) Remaining() int {
 // moved source by matching its remote, pruning stale entries, and removing an
 // init workspace that a dead run left unchanged.
 // Directories and worktrees it cannot attribute are only reported, never
-// deleted.
+// deleted. When OpenCodePlugin is set, it also notes a vmono OpenCode
+// integration that is out of date, or one that is not installed though packages
+// open with OpenCode 2.
 func (c *Core) Doctor(fix bool) (DoctorResult, error) {
 	res := DoctorResult{Findings: []Finding{}}
 	root, err := c.PackageRoot()
@@ -97,6 +111,7 @@ func (c *Core) Doctor(fix bool) (DoctorResult, error) {
 	}
 
 	found := map[string]string{}
+	var packages []*Package
 	sources := map[string]bool{}
 	claimed := map[string]bool{}
 	for _, e := range entries {
@@ -124,6 +139,7 @@ func (c *Core) Doctor(fix bool) (DoctorResult, error) {
 		}
 		res.Packages++
 		found[p.Name] = p.Dir
+		packages = append(packages, p)
 		c.checkPackage(p, known, fix, sources, claimed, add)
 	}
 
@@ -131,6 +147,7 @@ func (c *Core) Doctor(fix bool) (DoctorResult, error) {
 		sources[realPath(r.Path)] = true
 	}
 	c.checkSources(root, sources, claimed, fix, add)
+	c.checkOpenCodePlugin(packages, add)
 
 	rebuilt := c.rebuildIndex(found)
 	if rebuilt != "" {
@@ -138,6 +155,33 @@ func (c *Core) Doctor(fix bool) (DoctorResult, error) {
 	}
 	sort.SliceStable(res.Findings, func(i, j int) bool { return res.Findings[i].Package < res.Findings[j].Package })
 	return res, nil
+}
+
+// checkOpenCodePlugin notes what the user may want to do about vmono's
+// OpenCode integration. It is optional, and installing it is left to them, so
+// --fix does not.
+func (c *Core) checkOpenCodePlugin(packages []*Package, add func(Finding)) {
+	if c.OpenCodePlugin == nil {
+		return
+	}
+	installed, outdated := c.OpenCodePlugin()
+	switch {
+	case outdated:
+		add(Finding{Kind: KindOpenCodePlugin,
+			Message: "the installed OpenCode integration is from another version of vmono; `vmono integration install opencode` updates it"})
+	case !installed:
+		var names []string
+		for _, p := range packages {
+			_, h, err := c.Cfg.ResolveHarness("", p.M.Harness)
+			if err == nil && h.Adapter == render.AdapterOpenCode && openCodeV2(h.Command) {
+				names = append(names, p.Name)
+			}
+		}
+		if len(names) > 0 {
+			add(Finding{Kind: KindOpenCodePlugin,
+				Message: fmt.Sprintf("optional: `vmono integration install opencode` adds vmono to OpenCode, which opens %s", strings.Join(names, ", "))})
+		}
+	}
 }
 
 // knownRepo is a source repo that could be a moved member's new home.

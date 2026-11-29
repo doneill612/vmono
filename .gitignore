@@ -8,6 +8,9 @@
 *.so
 *.dylib
 
+# scratch docs
+scratch/
+
 # Test binary, built with `go test -c`
 *.test
 
@@ -40,3 +43,6 @@ go.work.sum
 
 # macOS
 .DS_Store
+
+# JavaScript dependencies of integrations/opencode
+node_modules/

@@ -218,3 +218,57 @@ func TestDoctorPrunesStaleEntriesOfAHandDeletedPackage(t *testing.T) {
 		t.Errorf("not clean after fix: %+v", again.Findings)
 	}
 }
+
+// TestDoctorNotesTheOpenCodeIntegration pins when doctor mentions the OpenCode
+// integration, and that doing so is never a problem to be repaired.
+func TestDoctorNotesTheOpenCodeIntegration(t *testing.T) {
+	c, env := newCore(t)
+	_, _, _ = newPackage(t, c, env, "oc")
+	was := openCodeV2
+	t.Cleanup(func() { openCodeV2 = was })
+
+	for _, tc := range []struct {
+		name                string
+		harness             string
+		v2                  bool
+		installed, outdated bool
+		want                string
+	}{
+		{name: "missing", harness: "opencode", v2: true, want: "OpenCode, which opens oc"},
+		{name: "current", harness: "opencode", v2: true, installed: true},
+		{name: "outdated", harness: "opencode", v2: true, installed: true, outdated: true, want: "another version"},
+		{name: "outdated, used or not", harness: "claude", installed: true, outdated: true, want: "another version"},
+		{name: "OpenCode 1", harness: "opencode"},
+		{name: "another harness", harness: "claude", v2: true},
+	} {
+		c.Cfg.DefaultHarness = tc.harness
+		openCodeV2 = func(string) bool { return tc.v2 }
+		c.OpenCodePlugin = func() (bool, bool) { return tc.installed, tc.outdated }
+		res, err := c.Doctor(true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var notes []string
+		for _, f := range res.Findings {
+			if f.Kind == KindOpenCodePlugin {
+				notes = append(notes, f.Message)
+				if f.Fixed {
+					t.Errorf("%s: --fix must not claim to install it", tc.name)
+				}
+			}
+		}
+		switch {
+		case res.Remaining() != 0:
+			t.Errorf("%s: a note is not a problem: %+v", tc.name, res.Findings)
+		case tc.want == "" && len(notes) != 0:
+			t.Errorf("%s: notes = %v, want none", tc.name, notes)
+		case tc.want != "" && (len(notes) != 1 || !strings.Contains(notes[0], tc.want)):
+			t.Errorf("%s: notes = %v, want one about %q", tc.name, notes, tc.want)
+		}
+	}
+
+	c.OpenCodePlugin = nil
+	if res, err := c.Doctor(false); err != nil || strings.Contains(strings.Join(kinds(res), ","), KindOpenCodePlugin) {
+		t.Errorf("without a way to look: %+v, %v", res.Findings, err)
+	}
+}

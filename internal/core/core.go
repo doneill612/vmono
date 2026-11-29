@@ -44,6 +44,11 @@ type Core struct {
 	// Events receives progress from apply steps. May be nil. The caller
 	// owns the channel and must drain it.
 	Events chan<- apply.Event
+	// OpenCodePlugin reports whether vmono's OpenCode integration is installed,
+	// and whether the installed one is out of date. The front ends set it, since
+	// integrations are installed outside the package root; nil leaves Doctor
+	// silent about it.
+	OpenCodePlugin func() (installed, outdated bool)
 	// FindTerminal finds where a session's harness runs, such as a tmux
 	// session, and returns a function that closes it and returns lines to
 	// report, or nil when there is nothing to close. inside is true when vmono

@@ -48,9 +48,10 @@ func (o Options) has(name string) bool {
 const agentSkillsDir = ".agents/skills"
 
 // pluginWriters maps an adapter to the function that writes its harness's
-// full plugin. An adapter missing from it has no plugin strategy and gets
-// the bundled skill alone. Adding a plugin for another harness is adding an
-// entry here.
+// full plugin into a session. An adapter missing from it gets the bundled
+// skill alone. Adding a per-session plugin for another harness is adding an
+// entry here. OpenCode's plugin is not one: it is installed once, as an
+// integration (see package integrations), beside the skill each session has.
 var pluginWriters = map[string]func(*writer) error{
 	AdapterClaudeCode: writeClaudePlugin,
 }
