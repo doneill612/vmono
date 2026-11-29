@@ -87,10 +87,19 @@ func overlay(bg, fg string, x, y int) string {
 	return strings.Join(bgLines, "\n")
 }
 
+// barStatus is something the top bar says for as long as it holds, unlike a
+// notice. texts are the ways of saying it, longest first.
+type barStatus struct {
+	style lipgloss.Style
+	texts []string
+}
+
 // renderTopBar draws the single line at the top: the app badge, the
 // breadcrumb trail leading to the current view with the last one emphasized,
-// and a short summary at the right edge.
-func renderTopBar(w int, crumbs []string, summary string) string {
+// and at the right edge the status, if there is one, and a short summary. Short
+// of room, the status is shortened to keep the summary, then the summary is
+// dropped; the breadcrumbs come before both.
+func renderTopBar(w int, crumbs []string, summary string, status barStatus) string {
 	left := " " + styleBadge.Render(" vmono ")
 	for i, c := range crumbs {
 		sep := styleDim.Render(" › ")
@@ -103,12 +112,33 @@ func renderTopBar(w int, crumbs []string, summary string) string {
 		}
 		left += sep + st.Render(c)
 	}
-	right := styleDim.Render(summary) + " "
+	right := ""
+	for _, end := range topBarEnds(summary, status) {
+		if lipgloss.Width(left)+lipgloss.Width(end) < w {
+			right = end
+			break
+		}
+	}
 	space := w - lipgloss.Width(left) - lipgloss.Width(right)
 	if space < 1 {
 		return clip(left, w)
 	}
 	return clip(left+strings.Repeat(" ", space)+right, w)
+}
+
+// topBarEnds lists what can stand at the right of the top bar, best first.
+func topBarEnds(summary string, status barStatus) []string {
+	sum := styleDim.Render(summary)
+	var ends []string
+	if summary != "" {
+		for _, text := range status.texts {
+			ends = append(ends, status.style.Render(text)+styleDim.Render(" · ")+sum+" ")
+		}
+	}
+	for _, text := range status.texts {
+		ends = append(ends, status.style.Render(text)+" ")
+	}
+	return append(ends, sum+" ")
 }
 
 // renderRule draws a full-width dim rule.

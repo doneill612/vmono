@@ -21,6 +21,10 @@ You rarely need a key. **`enter` opens a menu of everything you can do to the hi
 
 When sessions launch in [herdr or tmux](integrations.md), the sessions view has an `agent` column, and the packages view counts them. Under herdr it says what each agent is doing (`▲ blocked`, `● working`, `○ idle`, `✓ done`); under tmux, only that one is `running`. It is read every few seconds while one of those views is open. Updating or deleting a session whose agent is working asks for the key a second time, and so does deleting its package.
 
+## Update notice
+
+The top bar says `update v0.2.0 available · vmono update` at its right when a newer release is out; on a narrow terminal it is shortened to `update v0.2.0`, and then takes the place of the package count and harness. The TUI looks in the background, waits at most five seconds, and reuses the answer for a day. If it can't find out, for lack of a connection or otherwise, the top bar says `couldn't check for updates` and nothing else changes. It only reports: run [`vmono update`](installation.md#updating) to install. A `dev` build doesn't check, and `check_for_updates = false` in the [config](configuration.md) turns it off.
+
 ## Shortcuts
 
 None of which you have to use.

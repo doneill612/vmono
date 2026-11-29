@@ -16,6 +16,7 @@ builds:
       - -trimpath
     ldflags:
       - -s -w -X github.com/doneill612/vmono/internal/buildinfo.version={{ .Version }}
+      - -X github.com/doneill612/vmono/internal/buildinfo.channel=release
     mod_timestamp: "{{ .CommitTimestamp }}"
 
 # Archive names carry no version, so releases/latest/download/<name> always

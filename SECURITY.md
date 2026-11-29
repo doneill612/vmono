@@ -21,6 +21,6 @@ Examples of what to report:
 - vmono breaking one of the [guarantees it makes](docs/safety.md#what-vmono-guarantees)
 - a command running that came from neither your config nor a package manifest you accepted
 - generated harness permission rules that allow, without asking, something that changes your repos
-- a way to tamper with the install scripts or release downloads
+- a way to tamper with the install scripts, release downloads or `vmono update`
 
 Some behavior is by design. Hooks and `setup` and `teardown` commands run as you, outside any sandbox, and vmono doesn't restrict what an agent may do: [your harness's permission system does](docs/safety.md#what-your-harness-enforces).

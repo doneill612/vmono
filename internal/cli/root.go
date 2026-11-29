@@ -58,6 +58,7 @@ learn what the terms in these commands mean.
 		newEditCmd(),
 		newSyncCmd(),
 		newDoctorCmd(),
+		newUpdateCmd(),
 		newInspectCmd(),
 		newSkillCmd(),
 		newHookCmd(),

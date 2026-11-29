@@ -17,6 +17,8 @@ To report a vulnerability, see the [security policy](../SECURITY.md).
 - On Windows, vmono refuses to remove a session, member or package while your working directory is inside it, since Windows cannot delete a directory in use. `cd` out and run the command again, naming the session (`vmono session rm PKG/SESSION`). Nothing has changed when it refuses, and `--force` does not apply. Another program holding the directory open, such as an editor or a second terminal, can still make the removal fail with git's own `Permission denied`.
 - Hooks and `setup` and `teardown` commands run as you, outside any sandbox the harness uses. They come only from your config and the package manifest, and one an agent suggested joins the manifest only when you accept it, so treat a change to those like a change to a script.
 - Symlinks are never followed or created.
+- `vmono update` replaces the binary only on request, and only with a download that matches the release's `checksums.txt`.
+- Apart from what git does, vmono itself contacts only the releases page: for `vmono update`, and from the TUI to [look for a newer release](tui.md#update-notice), which `check_for_updates = false` turns off.
 - `vmono package init` works in temporary detached worktrees. One whose files were changed is kept until you discard it with `--clean --force`.
 - Committing from a worktree writes into the source repo's git directory, outside the package. `vmono inspect --json` lists each `git_common_dir` so sandboxing wrappers can allow it.
 

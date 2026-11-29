@@ -16,6 +16,7 @@ return_to_tui   = false     # always true on Windows
 launcher        = "direct"  # or "auto" / "tmux" / "herdr": where a session's harness starts (see Integrations)
 tmux_switch     = true      # tmux launcher: switch to the session's tmux session; false only notifies
 herdr_focus     = true      # herdr launcher: focus the session's herdr workspace; false only notifies
+check_for_updates = true    # the TUI says when a newer vmono is released; `vmono update` works either way
 
 [harness.claude]
 command = "claude"
@@ -26,7 +27,7 @@ command = "codex"
 adapter = "agent-skills"
 ```
 
-Precedence: flags, then `VMONO_*` environment variables, then the file, then defaults. `VMONO_CONFIG_DIR` and `VMONO_STATE_DIR` relocate the config and the index cache.
+Precedence: flags, then `VMONO_*` environment variables, then the file, then defaults. `VMONO_CONFIG_DIR` and `VMONO_STATE_DIR` relocate the config and the caches (the index and the last [update check](tui.md#update-notice)). `VMONO_CHECK_FOR_UPDATES=false` turns that check off, and `VMONO_DOWNLOAD_BASE` points it and [`vmono update`](installation.md#updating) at a mirror.
 
 `vmono init` writes this file without prompts; the TUI edits it with `c` on the packages view. [Hooks](setup-and-teardown.md#hooks) are set here too, and `launcher` and its companions are covered in [Integrations](integrations.md#launchers).
 

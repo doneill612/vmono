@@ -41,7 +41,7 @@ func TestOverlayCompositesOverBackground(t *testing.T) {
 
 func TestTopBarShowsCrumbsAndSummary(t *testing.T) {
 	for _, w := range []int{120, 40} {
-		bar := renderTopBar(w, []string{"packages", "payments"}, "2 packages · claude")
+		bar := renderTopBar(w, []string{"packages", "payments"}, "2 packages · claude", barStatus{})
 		if lipgloss.Width(bar) != w {
 			t.Errorf("w=%d: top bar is %d wide: %q", w, lipgloss.Width(bar), bar)
 		}
@@ -50,8 +50,30 @@ func TestTopBarShowsCrumbsAndSummary(t *testing.T) {
 			t.Errorf("w=%d: badge and crumbs missing: %q", w, plain)
 		}
 	}
-	if wide := ansi.Strip(renderTopBar(120, []string{"packages"}, "2 packages · claude")); !strings.HasSuffix(strings.TrimRight(wide, " "), "claude") {
+	if wide := ansi.Strip(renderTopBar(120, []string{"packages"}, "2 packages · claude", barStatus{})); !strings.HasSuffix(strings.TrimRight(wide, " "), "claude") {
 		t.Errorf("the summary belongs at the right edge: %q", wide)
+	}
+}
+
+// TestTopBarStatusMakesRoom checks that the status shortens to keep the
+// summary, that the summary then gives way to it, and that the breadcrumbs
+// outlast both.
+func TestTopBarStatusMakesRoom(t *testing.T) {
+	status := barStatus{styleDim, []string{"the long way of saying it", "short"}}
+	for w, want := range map[int]string{
+		60: "the long way of saying it · 2 packages",
+		45: "short · 2 packages",
+		30: "short",
+		20: "",
+	} {
+		bar := ansi.Strip(renderTopBar(w, []string{"packages"}, "2 packages", status))
+		if lipgloss.Width(bar) > w || w > 20 && lipgloss.Width(bar) != w {
+			t.Errorf("top bar at %d is %d wide: %q", w, lipgloss.Width(bar), bar)
+		}
+		crumbs, end, _ := strings.Cut(bar, "packages")
+		if !strings.Contains(crumbs, "vmono") || strings.TrimSpace(end) != want {
+			t.Errorf("status at %d = %q, want %q", w, strings.TrimSpace(end), want)
+		}
 	}
 }
 
