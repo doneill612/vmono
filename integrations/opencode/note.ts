@@ -3,6 +3,7 @@
  * none was given, confirm, record it and say how that went.
  */
 import type { Dialog, Toast } from "@opencode/plugin/tui/context"
+import { messageOf } from "./model.ts"
 
 export interface NoteFlow {
   dialog: Pick<Dialog, "prompt" | "confirm">
@@ -49,8 +50,6 @@ export async function recordNote({ dialog, toast, packageName, text, busy, save 
     await save(note)
     toast.show({ message: `Note recorded for ${packageName}.`, variant: "success" })
   } catch (error) {
-    // OpenCode rejects with a plain object carrying the server's message.
-    const message = (error as { message?: string } | undefined)?.message ?? String(error)
-    toast.show({ title: "The note was not recorded", message, variant: "error" })
+    toast.show({ title: "The note was not recorded", message: messageOf(error), variant: "error" })
   }
 }

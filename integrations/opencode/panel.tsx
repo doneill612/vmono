@@ -56,6 +56,7 @@ export function StatusPanel(props: {
   store: ViewStore
   refresh: (directory: string) => Promise<void>
   addNote: (directory: string, sessionID: string) => Promise<void>
+  reviewPush: (directory: string) => Promise<void>
 }) {
   const directory = createMemo(() => directoryOf(props.context, props.input.sessionID))
   const view = createMemo(() => {
@@ -76,6 +77,11 @@ export function StatusPanel(props: {
     if (current) void props.addNote(current, props.input.sessionID)
   }
 
+  const reviewPush = () => {
+    const current = directory()
+    if (current) void props.reviewPush(current)
+  }
+
   createEffect(() => {
     directory()
     untrack(refresh)
@@ -88,6 +94,7 @@ export function StatusPanel(props: {
     enabled: props.input.focused,
     commands: [
       { title: "Refresh vmono status", bind: "r", run: refresh },
+      { title: "Review push", bind: "p", run: reviewPush },
       { title: "Add package note", bind: "n", run: addNote },
       { title: "Toggle full screen", bind: "f", run: () => props.input.toggleFullscreen() },
       { title: "Close vmono status", bind: "escape", run: () => props.input.close() },
@@ -128,7 +135,7 @@ export function StatusPanel(props: {
           </Match>
         </Switch>
       </scrollbox>
-      <text fg={colorOf(props.context, "muted")}>r refresh · n note · f full screen · esc close</text>
+      <text fg={colorOf(props.context, "muted")}>r refresh · p push · n note · f full screen · esc close</text>
     </box>
   )
 }

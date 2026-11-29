@@ -52,6 +52,26 @@ export const Vmono = Rpc.define({
         command_failed: object,
       },
     },
+    /** What pushing the session in the called location would do: a PushReview. */
+    reviewPush: {
+      input: {
+        type: "object",
+        properties: { members: { type: "array", items: { type: "string" } } },
+        additionalProperties: false,
+      },
+      output: {
+        type: "object",
+        properties: { review: object, reviewedAt: { type: "number" }, token: { type: "string" } },
+        required: ["review", "reviewedAt"],
+      },
+      errors: {
+        invalid_input: object,
+        not_in_session: object,
+        unavailable: object,
+        invalid_output: object,
+        command_failed: object,
+      },
+    },
   },
   events: {
     /** An action taken through this plugin changed the session or its package. */

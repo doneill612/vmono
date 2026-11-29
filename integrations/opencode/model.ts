@@ -58,6 +58,8 @@ export interface SessionStatus {
 export interface MemberPush {
   name: string
   branch: string
+  /** The commit at the tip of the branch when the push was planned. */
+  head?: string
   remote?: string
   dest?: string
   status: "nothing" | "ready" | "pushed" | "merged" | "blocked" | "failed"
@@ -332,4 +334,35 @@ export function nextStep(session: SessionStatus): string | undefined {
     return `The remote branch of ${members} was deleted, probably because its pull request was merged. If it was, ${remove}`
   }
   return undefined
+}
+
+/** What the `reviewPush` RPC method returns. */
+export interface PushReview {
+  review: PushResult
+  /** Milliseconds since the Unix epoch. */
+  reviewedAt: number
+  /** Stands for this review when pushing. Absent when nothing can be pushed. */
+  token?: string
+}
+
+/** Reads what `vmono session review --json` and `push --json` print. */
+export function parsePushResult(stdout: string): PushResult | undefined {
+  let value: unknown
+  try {
+    value = JSON.parse(stdout)
+  } catch {
+    return undefined
+  }
+  const result = value as Partial<PushResult> | null
+  const valid =
+    typeof result?.package === "string" &&
+    typeof result.session === "string" &&
+    Array.isArray(result.members) &&
+    result.members.every((m) => typeof m?.name === "string" && typeof m.status === "string")
+  return valid ? (result as PushResult) : undefined
+}
+
+/** The message of whatever was thrown. OpenCode rejects RPC calls with plain objects. */
+export function messageOf(error: unknown): string {
+  return (error as { message?: string } | undefined)?.message ?? String(error)
 }

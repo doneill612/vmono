@@ -3,6 +3,7 @@
  */
 import { Plugin } from "@opencode/plugin"
 import { addNote, createLock } from "./actions.ts"
+import { createPusher } from "./push.ts"
 import { Vmono } from "./rpc.ts"
 import { createRunner, type Runner } from "./runner.ts"
 import { createStatusSource } from "./status.ts"
@@ -24,6 +25,7 @@ export function createPlugin(run: Runner) {
    * actions from overlapping.
    */
   const exclusive = createLock()
+  const pusher = createPusher(run)
 
   return Plugin.define({
     id: "vmono",
@@ -44,6 +46,11 @@ export function createPlugin(run: Runner) {
           // The note is recorded whether or not anyone hears about it.
           await announce("note").catch(() => {})
           return {}
+        },
+        reviewPush: async (input, call) => {
+          const { members } = input as { members?: unknown }
+          const outcome = await pusher.review(ctx.location.directory, members, unload.signal)
+          return outcome.ok ? outcome.value : call.error(outcome.type, outcome.message, {})
         },
       })
       announce = (reason) => rpc.events.emit("changed", { reason })

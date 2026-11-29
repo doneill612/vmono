@@ -6,9 +6,11 @@
 import { Plugin } from "@opencode/plugin/tui"
 import type { Context } from "@opencode/plugin/tui/context"
 import { createEffect, createMemo, Show, untrack } from "solid-js"
-import { footerSummary, type StatusResult, type View } from "./model.ts"
+import { footerSummary, type PushReview, type StatusResult, type View } from "./model.ts"
 import { recordNote } from "./note.ts"
 import { StatusPanel, statusPanel } from "./panel.tsx"
+import { PushDialog } from "./push-dialog.tsx"
+import { pushLines, reviewSummary, showReview } from "./review.ts"
 import { Vmono } from "./rpc.ts"
 import { colorOf, directoryOf } from "./screen.ts"
 import { createTracker, type ViewStore } from "./tracker.ts"
@@ -49,6 +51,9 @@ function FooterStatus(props: {
  */
 type AddNote = (directory: string, sessionID: string | undefined, text?: string) => Promise<void>
 
+/** Shows what pushing the session in a directory would do. */
+type ReviewPush = (directory: string) => Promise<void>
+
 /**
  * The plugin's commands, which OpenCode takes from a component, so this one
  * renders nothing and lives as long as the app does. They are offered only
@@ -60,6 +65,7 @@ function Commands(props: {
   store: ViewStore
   refresh: (directory: string) => Promise<void>
   addNote: AddNote
+  reviewPush: ReviewPush
 }) {
   const sessionID = () => {
     const route = props.context.ui.router.current()
@@ -115,6 +121,18 @@ function Commands(props: {
           if (current) void props.addNote(current, sessionID(), text)
         },
       },
+      {
+        id: "vmono.push",
+        title: "Vmono: Review push",
+        group: "vmono",
+        palette: true,
+        slash: { name: "vmono-push" },
+        enabled: viewOnScreen()?.kind === "session",
+        run: () => {
+          const current = directory()
+          if (current) void props.reviewPush(current)
+        },
+      },
     ],
   }))
   return null
@@ -154,6 +172,25 @@ export default Plugin.define({
       })
     }
 
+    const showPlan = ({ review }: PushReview) => {
+      context.ui.dialog.show(() => (
+        <PushDialog
+          context={context}
+          title={`Push ${review.package} / ${review.session}`}
+          members={pushLines(review)}
+          summary={reviewSummary(review)}
+          hint="esc close"
+        />
+      ))
+      context.ui.dialog.set({ size: "large" })
+    }
+    const reviewPush: ReviewPush = (directory) =>
+      showReview({
+        toast: context.ui.toast,
+        fetch: async () => (await vmono.reviewPush({}, { location: { directory } })) as PushReview,
+        show: showPlan,
+      })
+
     const removeFooter = context.ui.slot({
       append: "prompt.footer.status",
       render: (input) => (
@@ -164,13 +201,22 @@ export default Plugin.define({
       append: "session.panel",
       render: (input) => (
         <Show when={input.name === statusPanel}>
-          <StatusPanel context={context} input={input} store={store} refresh={refresh} addNote={addNote} />
+          <StatusPanel
+            context={context}
+            input={input}
+            store={store}
+            refresh={refresh}
+            addNote={addNote}
+            reviewPush={reviewPush}
+          />
         </Show>
       ),
     })
     const removeCommands = context.ui.slot({
       append: "app",
-      render: () => <Commands context={context} store={store} refresh={refresh} addNote={addNote} />,
+      render: () => (
+        <Commands context={context} store={store} refresh={refresh} addNote={addNote} reviewPush={reviewPush} />
+      ),
     })
     // There is no polling. The state is read again when the agent finishes and
     // when the plugin itself changes something.

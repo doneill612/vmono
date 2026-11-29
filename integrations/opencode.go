@@ -39,8 +39,9 @@ var openCodeIntegration = Integration{
 	Tool:    "opencode",
 	Reload:  "opencode service restart",
 	Files: []string{
-		openCodeEntry, "actions.ts", "model.ts", "note.ts", "panel.tsx", "rpc.ts",
-		"runner.ts", "screen.ts", "status.ts", "tracker.ts", "tui.tsx",
+		openCodeEntry, "actions.ts", "model.ts", "note.ts", "panel.tsx", "push-dialog.tsx",
+		"push.ts", "review.ts", "rpc.ts", "runner.ts", "screen.ts", "status.ts",
+		"tracker.ts", "tui.tsx",
 	},
 	header:    openCodeHeader,
 	install:   installOpenCode,
