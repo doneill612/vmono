@@ -58,6 +58,9 @@ type Config struct {
 	TmuxSwitch     bool               `toml:"tmux_switch"`
 	HerdrFocus     bool               `toml:"herdr_focus"`
 	Harness        map[string]Harness `toml:"harness"`
+	// CheckForUpdates lets the TUI ask whether a newer vmono has been
+	// released. `vmono update` asks whatever it says.
+	CheckForUpdates bool `toml:"check_for_updates"`
 	// Hooks are the commands run at points in every session's life, by name.
 	Hooks map[string]Hook `toml:"hooks,omitempty"`
 
@@ -197,16 +200,17 @@ func DefaultHarnesses() map[string]Harness {
 // Defaults returns the built-in configuration.
 func Defaults() Config {
 	return Config{
-		PackageRoot:    "~/.vmono",
-		ScanDepth:      2,
-		FetchOnCreate:  true,
-		DefaultHarness: "claude",
-		AutoCommit:     true,
-		ReturnToTUI:    runtime.GOOS == "windows",
-		Launcher:       LauncherDirect,
-		TmuxSwitch:     true,
-		HerdrFocus:     true,
-		Harness:        DefaultHarnesses(),
+		CheckForUpdates: true,
+		PackageRoot:     "~/.vmono",
+		ScanDepth:       2,
+		FetchOnCreate:   true,
+		DefaultHarness:  "claude",
+		AutoCommit:      true,
+		ReturnToTUI:     runtime.GOOS == "windows",
+		Launcher:        LauncherDirect,
+		TmuxSwitch:      true,
+		HerdrFocus:      true,
+		Harness:         DefaultHarnesses(),
 	}
 }
 
@@ -293,6 +297,9 @@ func overlay(dst *Config, src Config, present map[string]bool) {
 	if present["scan_depth"] {
 		dst.ScanDepth = src.ScanDepth
 	}
+	if present["check_for_updates"] {
+		dst.CheckForUpdates = src.CheckForUpdates
+	}
 	if present["fetch_on_create"] {
 		dst.FetchOnCreate = src.FetchOnCreate
 	}
@@ -370,12 +377,13 @@ func applyEnv(c *Config) error {
 		c.ScanDepth = n
 	}
 	for name, dst := range map[string]*bool{
-		"VMONO_FETCH_ON_CREATE": &c.FetchOnCreate,
-		"VMONO_AUTO_COMMIT":     &c.AutoCommit,
-		"VMONO_RETURN_TO_TUI":   &c.ReturnToTUI,
-		"VMONO_TMUX_SWITCH":     &c.TmuxSwitch,
-		"VMONO_HERDR_FOCUS":     &c.HerdrFocus,
-		"VMONO_NO_HOOKS":        &c.NoHooks,
+		"VMONO_FETCH_ON_CREATE":   &c.FetchOnCreate,
+		"VMONO_CHECK_FOR_UPDATES": &c.CheckForUpdates,
+		"VMONO_AUTO_COMMIT":       &c.AutoCommit,
+		"VMONO_RETURN_TO_TUI":     &c.ReturnToTUI,
+		"VMONO_TMUX_SWITCH":       &c.TmuxSwitch,
+		"VMONO_HERDR_FOCUS":       &c.HerdrFocus,
+		"VMONO_NO_HOOKS":          &c.NoHooks,
 	} {
 		if v := os.Getenv(name); v != "" {
 			b, err := strconv.ParseBool(v)

@@ -49,6 +49,30 @@ command = "xcmd"
 	}
 }
 
+// TestCheckForUpdates pins that the TUI's update check is on by default and
+// can be turned off in the file or the environment, which wins.
+func TestCheckForUpdates(t *testing.T) {
+	t.Setenv("VMONO_CHECK_FOR_UPDATES", "")
+	file := filepath.Join(t.TempDir(), "config.toml")
+	load := func(want bool) {
+		t.Helper()
+		cfg, err := LoadFrom(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.CheckForUpdates != want {
+			t.Errorf("CheckForUpdates = %v, want %v", cfg.CheckForUpdates, want)
+		}
+	}
+	load(true)
+	if err := os.WriteFile(file, []byte(`check_for_updates = false`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	load(false)
+	t.Setenv("VMONO_CHECK_FOR_UPDATES", "true")
+	load(true)
+}
+
 func TestEnvBeatsFile(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "config.toml")
 	if err := os.WriteFile(file, []byte(`package_root = "/from/file"`), 0o644); err != nil {
