@@ -1,0 +1,71 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { createPlugin } from "../index.ts"
+import { RunError, type Runner, type RunOptions, type RunResult } from "../runner.ts"
+
+/**
+ * Loads the plugin against just enough of OpenCode's context, with `answer`
+ * standing in for vmono. Returns the calls made and ways to use what it
+ * registered. The context holds only what the plugin may use: reaching for
+ * anything else, such as the session or tool hooks, fails.
+ */
+async function load(answer: () => Promise<RunResult>) {
+  const calls: { args: readonly string[]; options: RunOptions }[] = []
+  const run: Runner = (args, options) => {
+    calls.push({ args, options })
+    return answer()
+  }
+  const methods = new Map<string, (input: unknown, call: unknown) => Promise<unknown>>()
+  const ctx = {
+    location: { directory: "/pkg/session" },
+    rpc: {
+      register: async (_definition: unknown, handlers: Record<string, never>) => {
+        for (const [name, handler] of Object.entries(handlers)) methods.set(name, handler)
+        return { dispose: async () => methods.clear() }
+      },
+    },
+  }
+  const guarded = new Proxy(ctx, {
+    get(target, key) {
+      assert.ok(key in target, `the plugin reached for ctx.${String(key)}`)
+      return target[key as keyof typeof target]
+    },
+  })
+  const cleanup = await createPlugin(run).setup(guarded as never)
+  return {
+    calls,
+    methods,
+    cleanup: cleanup!,
+    /** Calls an RPC method; a declared error comes back as its type and message. */
+    call: (name: string) =>
+      methods.get(name)!({}, { error: (type: string, message: string) => ({ type, message }) }),
+  }
+}
+
+const printing = (stdout: string, code = 0) => async () => ({ code, stdout, stderr: "" })
+
+test("takes no part in model requests", async () => {
+  // Loading fails if the plugin so much as looks for a hook or tool API.
+  const plugin = await load(printing("{}"))
+  assert.equal(plugin.calls.length, 0, "nothing runs until the terminal asks")
+})
+
+test("cancels its reads and removes its methods on unload", async () => {
+  const plugin = await load(printing("{}"))
+  await plugin.call("status")
+  await plugin.cleanup()
+  assert.equal(plugin.calls[0].options.signal?.aborted, true)
+  assert.equal(plugin.methods.size, 0)
+})
+
+test("answers the status method with the session in its directory", async () => {
+  const plugin = await load(printing("{}\n"))
+  const result = (await plugin.call("status")) as { kind: string }
+  assert.equal(result.kind, "outside")
+  assert.equal(plugin.calls[0].options.cwd, "/pkg/session")
+})
+
+test("answers the status method with a declared error when vmono is missing", async () => {
+  const plugin = await load(() => Promise.reject(new RunError("unavailable", "not found")))
+  assert.deepEqual(await plugin.call("status"), { type: "unavailable", message: "not found" })
+})

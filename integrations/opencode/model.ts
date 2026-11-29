@@ -74,3 +74,37 @@ export interface PushResult {
   session: string
   members: MemberPush[]
 }
+
+/** What a directory turned out to hold. */
+export type StatusSnapshot =
+  /** No session: the plugin has nothing to show. */
+  | { kind: "outside" }
+  /** A session whose state cannot be read, and vmono's reason. */
+  | { kind: "unreadable"; message: string }
+  | { kind: "session"; session: SessionStatus }
+
+/** What the `status` RPC method returns: a snapshot and when it was read. */
+export type StatusResult = StatusSnapshot & {
+  /** Milliseconds since the Unix epoch. */
+  refreshedAt: number
+}
+
+/**
+ * Reads what `vmono hook status` prints. Returns undefined for anything else,
+ * such as the help text a vmono without that command prints.
+ */
+export function parseStatus(stdout: string): StatusSnapshot | undefined {
+  let value: unknown
+  try {
+    value = JSON.parse(stdout)
+  } catch {
+    return undefined
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined
+  const fields = value as Record<string, unknown>
+  if (typeof fields.error === "string") return { kind: "unreadable", message: fields.error }
+  if (Object.keys(fields).length === 0) return { kind: "outside" }
+  const isSession =
+    typeof fields.package === "string" && typeof fields.session === "string" && Array.isArray(fields.members)
+  return isSession ? { kind: "session", session: value as SessionStatus } : undefined
+}
