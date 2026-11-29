@@ -36,6 +36,22 @@ export const Vmono = Rpc.define({
         command_failed: object,
       },
     },
+    /** Records a note on the package of the session in the called location. */
+    addNote: {
+      input: {
+        type: "object",
+        properties: { text: { type: "string" } },
+        required: ["text"],
+        additionalProperties: false,
+      },
+      output: object,
+      errors: {
+        empty_note: object,
+        not_in_session: object,
+        unavailable: object,
+        command_failed: object,
+      },
+    },
   },
   events: {
     /** An action taken through this plugin changed the session or its package. */

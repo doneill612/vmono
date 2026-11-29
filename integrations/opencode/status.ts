@@ -6,8 +6,20 @@ import path from "node:path"
 import { parseStatus, type StatusResult } from "./model.ts"
 import { RunError, type Runner } from "./runner.ts"
 
+/** Why a vmono command gave nothing: it could not be started, or did not finish properly. */
+export type CommandFailureType = "unavailable" | "command_failed"
+
 /** Why the state could not be read; each is an error of the `status` RPC method. */
-export type StatusErrorType = "unavailable" | "invalid_output" | "command_failed"
+export type StatusErrorType = CommandFailureType | "invalid_output"
+
+/** Words what a {@link Runner} rejected with as an RPC error. */
+export function failureOf(error: unknown): { type: CommandFailureType; message: string } {
+  const unavailable = error instanceof RunError && error.reason === "unavailable"
+  return {
+    type: unavailable ? "unavailable" : "command_failed",
+    message: error instanceof Error ? error.message : String(error),
+  }
+}
 
 export type StatusOutcome =
   | { ok: true; result: StatusResult }
@@ -65,12 +77,7 @@ export function createStatusSource(
       }
       return { ok: true, result: { ...snapshot, refreshedAt: now() } }
     } catch (error) {
-      const unavailable = error instanceof RunError && error.reason === "unavailable"
-      return {
-        ok: false,
-        type: unavailable ? "unavailable" : "command_failed",
-        message: error instanceof Error ? error.message : String(error),
-      }
+      return { ok: false, ...failureOf(error) }
     }
   }
 

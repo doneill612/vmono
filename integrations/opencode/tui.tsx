@@ -7,6 +7,7 @@ import { Plugin } from "@opencode/plugin/tui"
 import type { Context } from "@opencode/plugin/tui/context"
 import { createEffect, createMemo, Show, untrack } from "solid-js"
 import { footerSummary, type StatusResult, type View } from "./model.ts"
+import { recordNote } from "./note.ts"
 import { StatusPanel, statusPanel } from "./panel.tsx"
 import { Vmono } from "./rpc.ts"
 import { colorOf, directoryOf } from "./screen.ts"
@@ -43,24 +44,41 @@ function FooterStatus(props: {
 }
 
 /**
+ * Runs the note flow for the session in a directory. `sessionID` is the
+ * OpenCode session on screen, if any, and `text` what followed the command.
+ */
+type AddNote = (directory: string, sessionID: string | undefined, text?: string) => Promise<void>
+
+/**
  * The plugin's commands, which OpenCode takes from a component, so this one
  * renders nothing and lives as long as the app does. They are offered only
  * where the directory on screen is in a vmono session, which it reads for
  * itself, whether or not a footer is showing.
  */
-function Commands(props: { context: Context; store: ViewStore; refresh: (directory: string) => Promise<void> }) {
-  const directory = createMemo(() => {
+function Commands(props: {
+  context: Context
+  store: ViewStore
+  refresh: (directory: string) => Promise<void>
+  addNote: AddNote
+}) {
+  const sessionID = () => {
     const route = props.context.ui.router.current()
-    if (route.type === "plugin") return undefined
-    return directoryOf(props.context, route.type === "session" ? route.sessionID : undefined)
+    return route.type === "session" ? route.sessionID : undefined
+  }
+  const directory = createMemo(() => {
+    if (props.context.ui.router.current().type === "plugin") return undefined
+    return directoryOf(props.context, sessionID())
   })
   createEffect(() => {
     const current = directory()
     if (current) untrack(() => void props.refresh(current))
   })
-  const inVmonoSession = () => {
+  const viewOnScreen = () => {
     const current = directory()
-    const kind = current ? props.store.get(current)?.kind : undefined
+    return current ? props.store.get(current) : undefined
+  }
+  const inVmonoSession = () => {
+    const kind = viewOnScreen()?.kind
     return kind !== undefined && kind !== "outside"
   }
   const openStatus = () => {
@@ -84,6 +102,18 @@ function Commands(props: { context: Context; store: ViewStore; refresh: (directo
         slash: { name: "vmono-status" },
         enabled: inVmonoSession(),
         run: openStatus,
+      },
+      {
+        id: "vmono.note",
+        title: "Vmono: Add package note",
+        group: "vmono",
+        palette: true,
+        slash: { name: "vmono-note", arguments: true },
+        enabled: viewOnScreen()?.kind === "session",
+        run: (text) => {
+          const current = directory()
+          if (current) void props.addNote(current, sessionID(), text)
+        },
       },
     ],
   }))
@@ -111,6 +141,19 @@ export default Plugin.define({
       if (directory && store.get(directory)) void refresh(directory)
     }
 
+    const addNote: AddNote = async (directory, sessionID, text) => {
+      const view = store.get(directory)
+      if (view?.kind !== "session") return
+      await recordNote({
+        dialog: context.ui.dialog,
+        toast: context.ui.toast,
+        packageName: view.session.package,
+        text,
+        busy: () => sessionID !== undefined && context.data.session.status(sessionID) === "running",
+        save: (note) => vmono.addNote({ text: note }, { location: { directory } }),
+      })
+    }
+
     const removeFooter = context.ui.slot({
       append: "prompt.footer.status",
       render: (input) => (
@@ -121,13 +164,13 @@ export default Plugin.define({
       append: "session.panel",
       render: (input) => (
         <Show when={input.name === statusPanel}>
-          <StatusPanel context={context} input={input} store={store} refresh={refresh} />
+          <StatusPanel context={context} input={input} store={store} refresh={refresh} addNote={addNote} />
         </Show>
       ),
     })
     const removeCommands = context.ui.slot({
       append: "app",
-      render: () => <Commands context={context} store={store} refresh={refresh} />,
+      render: () => <Commands context={context} store={store} refresh={refresh} addNote={addNote} />,
     })
     // There is no polling. The state is read again when the agent finishes and
     // when the plugin itself changes something.

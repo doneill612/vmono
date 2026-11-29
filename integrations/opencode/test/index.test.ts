@@ -17,12 +17,16 @@ async function load(answer: () => Promise<RunResult>, directory = "/pkg/session"
     return answer()
   }
   const methods = new Map<string, (input: unknown, call: unknown) => Promise<unknown>>()
+  const events: unknown[] = []
   const ctx = {
     location: { directory },
     rpc: {
       register: async (_definition: unknown, handlers: Record<string, never>) => {
         for (const [name, handler] of Object.entries(handlers)) methods.set(name, handler)
-        return { dispose: async () => methods.clear() }
+        return {
+          dispose: async () => methods.clear(),
+          events: { emit: async (...event: unknown[]) => void events.push(event) },
+        }
       },
     },
   }
@@ -36,10 +40,11 @@ async function load(answer: () => Promise<RunResult>, directory = "/pkg/session"
   return {
     calls,
     methods,
+    events,
     cleanup: cleanup!,
     /** Calls an RPC method; a declared error comes back as its type and message. */
-    call: (name: string) =>
-      methods.get(name)!({}, { error: (type: string, message: string) => ({ type, message }) }),
+    call: (name: string, input: unknown = {}) =>
+      methods.get(name)!(input, { error: (type: string, message: string) => ({ type, message }) }),
   }
 }
 
@@ -69,4 +74,15 @@ test("answers the status method with the session in its directory", async () => 
 test("answers the status method with a declared error when vmono is missing", async () => {
   const plugin = await load(() => Promise.reject(new RunError("unavailable", "not found")), sessionDirectory())
   assert.deepEqual(await plugin.call("status"), { type: "unavailable", message: "not found" })
+})
+
+test("announces a change only once a note is recorded", async () => {
+  let code = 1
+  const plugin = await load(async () => ({ code, stdout: "", stderr: "refused" }), sessionDirectory())
+  assert.deepEqual(await plugin.call("addNote", { text: "x" }), { type: "command_failed", message: "refused" })
+  assert.deepEqual(plugin.events, [])
+
+  code = 0
+  assert.deepEqual(await plugin.call("addNote", { text: "x" }), {})
+  assert.deepEqual(plugin.events, [["changed", { reason: "note" }]])
 })

@@ -2,6 +2,7 @@
  * The server half of vmono's OpenCode plugin.
  */
 import { Plugin } from "@opencode/plugin"
+import { addNote, createLock } from "./actions.ts"
 import { Vmono } from "./rpc.ts"
 import { createRunner, type Runner } from "./runner.ts"
 import { createStatusSource } from "./status.ts"
@@ -17,17 +18,35 @@ import { createStatusSource } from "./status.ts"
  * only that there is none.
  */
 export function createPlugin(run: Runner) {
+  /**
+   * OpenCode sets the plugin up once for each directory it serves, and several
+   * of those can be sessions of one package, so they share the lock that keeps
+   * actions from overlapping.
+   */
+  const exclusive = createLock()
+
   return Plugin.define({
     id: "vmono",
     async setup(ctx) {
       const unload = new AbortController()
       const status = createStatusSource(run, { directory: ctx.location.directory, signal: unload.signal })
+      /** Tells terminals to read the state again. Set once the registration exists. */
+      let announce = async (_reason: "note" | "push"): Promise<void> => {}
       const rpc = await ctx.rpc.register(Vmono, {
         status: async (_input, call) => {
           const outcome = await status()
           return outcome.ok ? outcome.result : call.error(outcome.type, outcome.message, {})
         },
+        addNote: async (input, call) => {
+          const { text } = input as { text?: unknown }
+          const outcome = await exclusive(() => addNote(run, ctx.location.directory, text))
+          if (!outcome.ok) return call.error(outcome.type, outcome.message, {})
+          // The note is recorded whether or not anyone hears about it.
+          await announce("note").catch(() => {})
+          return {}
+        },
       })
+      announce = (reason) => rpc.events.emit("changed", { reason })
 
       return async () => {
         unload.abort()

@@ -55,6 +55,7 @@ export function StatusPanel(props: {
   input: PanelInput
   store: ViewStore
   refresh: (directory: string) => Promise<void>
+  addNote: (directory: string, sessionID: string) => Promise<void>
 }) {
   const directory = createMemo(() => directoryOf(props.context, props.input.sessionID))
   const view = createMemo(() => {
@@ -70,17 +71,24 @@ export function StatusPanel(props: {
     if (current) void props.refresh(current)
   }
 
+  const addNote = () => {
+    const current = directory()
+    if (current) void props.addNote(current, props.input.sessionID)
+  }
+
   createEffect(() => {
     directory()
     untrack(refresh)
   })
   onMount(() => props.input.focus())
+  // The layer keeps to the default input mode, so that the keys go to a dialog
+  // opened over the panel rather than to these commands.
   props.context.keymap.layer(() => ({
-    mode: "global",
     priority: 1,
     enabled: props.input.focused,
     commands: [
       { title: "Refresh vmono status", bind: "r", run: refresh },
+      { title: "Add package note", bind: "n", run: addNote },
       { title: "Toggle full screen", bind: "f", run: () => props.input.toggleFullscreen() },
       { title: "Close vmono status", bind: "escape", run: () => props.input.close() },
     ],
@@ -120,7 +128,7 @@ export function StatusPanel(props: {
           </Match>
         </Switch>
       </scrollbox>
-      <text fg={colorOf(props.context, "muted")}>r refresh · f full screen · esc close</text>
+      <text fg={colorOf(props.context, "muted")}>r refresh · n note · f full screen · esc close</text>
     </box>
   )
 }
