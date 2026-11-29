@@ -253,6 +253,31 @@ func TestPushSkipsMembersThatAreUpToDate(t *testing.T) {
 	}
 }
 
+// TestPushPlanNamesTheCommit pins that a plan changes when a branch moves
+// without its commit count changing, as an amend does.
+func TestPushPlanNamesTheCommit(t *testing.T) {
+	c, env := newCore(t)
+	s, _ := workSession(t, c, env, "alpha")
+	wt := filepath.Join(s.Dir, "alpha")
+	plan := func() MemberPush {
+		t.Helper()
+		res, err := c.Push(s, PushOptions{DryRun: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pushRow(t, res, "alpha")
+	}
+
+	before := plan()
+	if want := testutil.Git(t, wt, "rev-parse", "HEAD"); before.Head != want {
+		t.Errorf("head = %q, want %q", before.Head, want)
+	}
+	testutil.Git(t, wt, "commit", "--quiet", "--amend", "-m", "reworded")
+	if after := plan(); after.Head == before.Head || after.Commits != before.Commits {
+		t.Errorf("after an amend: %+v, before: %+v", after, before)
+	}
+}
+
 func TestPushDryRunChangesNothing(t *testing.T) {
 	c, env := newCore(t)
 	s, _ := workSession(t, c, env, "alpha")
