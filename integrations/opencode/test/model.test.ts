@@ -1,6 +1,14 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { footerSummary, summarize, type MemberStatus, type SessionStatus } from "../model.ts"
+import {
+  footerSummary,
+  memberLines,
+  nextStep,
+  progressLabel,
+  summarize,
+  type MemberStatus,
+  type SessionStatus,
+} from "../model.ts"
 
 const member = (fields: Partial<MemberStatus> = {}): MemberStatus => ({
   name: "api",
@@ -71,4 +79,77 @@ test("shows nothing in the footer until a session is known", () => {
   assert.equal(footerSummary({ kind: "outside", refreshedAt: 0 }), undefined)
   assert.equal(footerSummary({ kind: "failed", message: "x" })?.text, "vmono unavailable")
   assert.equal(footerSummary({ kind: "unreadable", message: "x", refreshedAt: 0 })?.tone, "error")
+})
+
+const panel = session([
+  member({ name: "api", dirty: 2, publish: "unpushed", unpushed: 2, remote_branch: "origin/fix/token-refresh" }),
+  member({ name: "contracts", mode: "reference", publish: undefined, ref: "v2", head: "a1b2c3d" }),
+  member({ name: "web", publish: "pushed", remote_branch: "origin/fix/token-refresh" }),
+])
+const texts = (status: SessionStatus, width: number) => memberLines(status, width).map((line) => line.text)
+
+test("lays members out in a full table when it fits", () => {
+  assert.deepEqual(texts(panel, 100), [
+    "MEMBER     MODE       WORKTREE      PUBLISHED",
+    "api        active     2 modified    2 to push to origin/fix/token-refresh",
+    "web        active     clean         pushed to origin/fix/token-refresh",
+    "contracts  read-only  v2 @ a1b2c3d  —",
+  ])
+  assert.deepEqual(
+    memberLines(panel, 100).map((line) => line.tone),
+    ["muted", "info", "base", "muted"],
+  )
+})
+
+test("drops the mode and remote details to fit a narrower panel", () => {
+  assert.deepEqual(texts(panel, 50), [
+    "MEMBER     WORKTREE      PUBLISHED",
+    "api        2 modified    2 to push",
+    "web        clean         pushed",
+    "contracts  v2 @ a1b2c3d  —",
+  ])
+})
+
+test("gives each member two lines when no table fits", () => {
+  assert.deepEqual(texts(panel, 24), [
+    "api",
+    "  2 modified · 2 to push",
+    "web",
+    "  clean · pushed",
+    "contracts (read-only)",
+    "  v2 @ a1b2c3d",
+  ])
+})
+
+test("puts members in trouble first and says why one cannot be read", () => {
+  const status = session([
+    member({ name: "api" }),
+    member({ name: "web", rebasing: true, dirty: 1, publish: undefined }),
+    member({ name: "contracts", mode: "reference", publish: undefined, error: "a long reason ".repeat(8).trim() }),
+    member({ name: "docs", missing: true, publish: undefined }),
+  ])
+  const lines = memberLines(status, 60)
+  assert.deepEqual(
+    lines.slice(1).map((line) => [line.text.split(/\s+/)[0] || "detail", line.tone]),
+    [
+      ["web", "warning"],
+      ["contracts", "error"],
+      ["detail", "error"],
+      ["docs", "error"],
+      ["api", "base"],
+    ],
+  )
+  assert.match(lines[1].text, /rebasing, 1 modified/)
+  assert.match(lines[0].text, /^MEMBER/, "a long reason does not change the layout")
+})
+
+test("says how far the session has got and what to do with a finished one", () => {
+  assert.equal(progressLabel(panel), "in progress")
+  assert.equal(nextStep(panel), undefined)
+  const merged = { ...session([member()], "merged"), merged_by: ["squash"] }
+  assert.equal(progressLabel(merged), "merged (squash)")
+  assert.match(nextStep(merged)!, /merged.*vmono TUI/)
+  const deleted = { ...panel, remote_deleted: ["api"] }
+  assert.equal(progressLabel(deleted), "in progress, remote branch deleted")
+  assert.match(nextStep(deleted)!, /branch of api was deleted/)
 })

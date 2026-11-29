@@ -38,7 +38,7 @@ var openCodeIntegration = Integration{
 	Summary:   "an OpenCode 2 plugin that shows each session's state in OpenCode's UI",
 	Tool:      "opencode",
 	Reload:    "opencode service restart",
-	Files:     []string{openCodeEntry, "model.ts", "rpc.ts", "runner.ts", "status.ts", "tracker.ts", "tui.tsx"},
+	Files:     []string{openCodeEntry, "model.ts", "panel.tsx", "rpc.ts", "runner.ts", "screen.ts", "status.ts", "tracker.ts", "tui.tsx"},
 	header:    openCodeHeader,
 	install:   installOpenCode,
 	uninstall: uninstallOpenCode,

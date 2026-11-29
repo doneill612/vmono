@@ -6,19 +6,11 @@
 import { Plugin } from "@opencode/plugin/tui"
 import type { Context } from "@opencode/plugin/tui/context"
 import { createEffect, createMemo, Show, untrack } from "solid-js"
-import { footerSummary, type StatusResult, type Tone, type View } from "./model.ts"
+import { footerSummary, type StatusResult, type View } from "./model.ts"
+import { StatusPanel, statusPanel } from "./panel.tsx"
 import { Vmono } from "./rpc.ts"
+import { colorOf, directoryOf } from "./screen.ts"
 import { createTracker, type ViewStore } from "./tracker.ts"
-
-/** The directory an OpenCode session works in, or else the one on screen. */
-function directoryOf(context: Context, sessionID: string | undefined): string | undefined {
-  const session = sessionID ? context.data.session.get(sessionID) : undefined
-  return (session?.location ?? context.location ?? context.data.location.default())?.directory
-}
-
-function colorOf(context: Context, tone: Tone) {
-  return tone === "muted" ? context.theme.text.muted : context.theme.text.feedback[tone].base
-}
 
 /**
  * The composer footer's line about the session. It renders nothing outside a
@@ -77,6 +69,36 @@ export default Plugin.define({
         <FooterStatus context={context} sessionID={input.sessionID} store={store} refresh={refresh} />
       ),
     })
+    const removePanel = context.ui.slot({
+      append: "session.panel",
+      render: (input) => (
+        <Show when={input.name === statusPanel}>
+          <StatusPanel context={context} input={input} store={store} refresh={refresh} />
+        </Show>
+      ),
+    })
+    /** Whether the OpenCode session on screen is working in a vmono session. */
+    const inVmonoSession = () => {
+      const route = context.ui.router.current()
+      if (route.type !== "session") return false
+      const directory = directoryOf(context, route.sessionID)
+      const kind = directory ? store.get(directory)?.kind : undefined
+      return kind !== undefined && kind !== "outside"
+    }
+    context.keymap.layer(() => ({
+      mode: "global",
+      commands: [
+        {
+          id: "vmono.status",
+          title: "Vmono: Session status",
+          group: "vmono",
+          palette: true,
+          slash: { name: "vmono-status" },
+          enabled: inVmonoSession,
+          run: () => void context.ui.panel.open(statusPanel),
+        },
+      ],
+    }))
     // There is no polling. The state is read again when the agent finishes and
     // when the plugin itself changes something.
     const stopExecutions = context.data.on("session.execution.succeeded", (event) => {
@@ -87,6 +109,8 @@ export default Plugin.define({
     return () => {
       stopChanges()
       stopExecutions()
+      context.ui.panel.close()
+      removePanel()
       removeFooter()
     }
   },
