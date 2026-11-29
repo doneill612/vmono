@@ -16,6 +16,7 @@ On macOS and Linux, with [`just`](https://github.com/casey/just) (`brew install 
 ```sh
 just build      # build to bin/vmono
 just test       # go vet, then go test
+just plugin-check  # type-check and test the OpenCode plugin (needs Node 24 or newer)
 just install    # build and copy to ~/.local/bin (see Installation)
 just uninstall  # remove the installed binary
 just clean      # remove bin/ and dist/
@@ -43,6 +44,12 @@ goreleaser release --snapshot --clean
 ```
 
 For installing and uninstalling by hand on Windows, see [Installation](installation.md). [GoReleaser](https://goreleaser.com) is only needed for the dry run.
+
+## The OpenCode plugin
+
+The [OpenCode plugin](opencode-plugin.md) is the TypeScript in `integrations/opencode/`. OpenCode runs the sources as they are and supplies what they import, so `package.json` and its dependencies are only for type-checking and tests. The files at the top of that directory are embedded in the binary and installed; a new one must also be listed in `integrations/opencode.go`, which a Go test checks. None may be named `server.ts`, which OpenCode would load in place of `index.ts`.
+
+To try a change, `just install`, run `vmono integration install opencode` and restart OpenCode.
 
 ## The app skill
 

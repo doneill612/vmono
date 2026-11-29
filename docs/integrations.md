@@ -2,7 +2,7 @@
 
 [← vmono](../README.md)
 
-By default, opening a session runs the harness in the terminal you are in and replaces vmono, so each agent needs a terminal of its own. An integration changes where the harness starts. The files each one installs live in [`integrations/`](../integrations/), are embedded in the binary, and are written out by `vmono integration install`, so they always match the version you run.
+By default, opening a session runs the harness in the terminal you are in and replaces vmono, so each agent needs a terminal of its own. The tmux and herdr integrations change where the harness starts, and the OpenCode one adds vmono inside OpenCode. The files each one installs live in [`integrations/`](../integrations/), are embedded in the binary, and are written out by `vmono integration install`, so they always match the version you run.
 
 ## tmux
 
@@ -39,6 +39,21 @@ herdr server reload-config
 The install also binds `prefix + shift + v`, which opens the vmono TUI in a popup, by adding one marked block to herdr's config (`$HERDR_CONFIG_PATH`, else `~/.config/herdr/config.toml`). It refuses a key that config already uses; `--key` picks another. It sets `launcher = "auto"` as the tmux install does. `vmono integration uninstall herdr` removes the block. Keep your own settings above it: a key written after the block would belong to its table.
 
 A launch from inside an agent does not move you; it prints the command that shows the workspace. Set `herdr_focus = false` (or `VMONO_HERDR_FOCUS=false` for one command) for the same on every launch. Sessions are found by a token vmono sets on the workspace, so neither renaming it nor leaving its directory loses it. After a herdr restart, which drops tokens, they are found by label and directory instead. Checked against herdr 0.9.5; not supported on Windows.
+
+## OpenCode
+
+```sh
+vmono integration install opencode
+opencode service restart
+```
+
+A plugin for OpenCode 2 that shows each session's state in the footer and a side panel, and records notes and pushes after you confirm. It adds nothing to the model's requests. See [The OpenCode plugin](opencode-plugin.md) for what it does.
+
+| Does | Where |
+| --- | --- |
+| Writes the plugin's TypeScript sources, which OpenCode discovers by itself | `plugins/vmono/` in OpenCode's config directory: `$OPENCODE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/opencode`, else `~/.config/opencode` |
+
+No file of yours is edited and the launcher setting is left alone. Each installed file starts with a line saying vmono wrote it. Installing again rewrites the files and removes marked ones this version no longer has; `vmono integration uninstall opencode` removes the marked files, and the directory if that empties it. A `plugins/vmono` that is a symlink is refused. So is an `opencode` on `PATH` older than 2.0, unless you pass `--force`.
 
 ## Launchers
 
