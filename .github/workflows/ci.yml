@@ -24,6 +24,10 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      # The oldest version the justfile supports, so that it stays supported.
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: "1.56.0"
       # The tests run git thousands of times. Git\cmd\git.exe is a launcher
       # that starts the real git, so put that one first.
       - name: use git without its launcher (Windows)
@@ -44,12 +48,73 @@ jobs:
           }
       - name: git version
         run: git --version
-      - name: vet
-        run: go vet ./...
-      - name: test
-        run: go test ./... -count=1 -timeout 20m
+      # The steps below go through the justfile, so that the recipes people
+      # develop with are checked on every system.
+      - name: vet and test
+        run: just test -count=1 -timeout 20m
       - name: build
-        run: go build ./cmd/vmono
+        run: just build
+      - name: install and uninstall (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          want="vmono ($(git describe --tags --always --dirty))"
+          check() {
+            just install
+            got="$("$1/vmono" --version)"
+            [ "$got" = "$want" ] || { echo "expected '$want', got '$got'"; exit 1; }
+            just uninstall
+            [ ! -e "$1/vmono" ] || { echo "uninstall left $1/vmono"; exit 1; }
+          }
+          check "$HOME/.local/bin"
+          export BINDIR="$RUNNER_TEMP/o'neill bin"
+          check "$BINDIR"
+      # The Windows recipes also edit the user PATH.
+      - name: install and uninstall (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $want = "vmono ($(git describe --tags --always --dirty))"
+          function Get-UserPath { @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ }) }
+          function Install-AndCheck($dir) {
+            just install
+            $got = (& (Join-Path $dir 'vmono.exe') --version | Out-String).Trim()
+            if ($got -ne $want) { throw "expected '$want', got '$got'" }
+            $count = @(Get-UserPath | Where-Object { $_ -eq $dir }).Count
+            if ($count -ne 1) { throw "expected $dir once on the user PATH, found it $count times" }
+          }
+          function Uninstall-AndCheck($dir, [bool]$keepsPath) {
+            just uninstall
+            if (Test-Path (Join-Path $dir 'vmono.exe')) { throw "uninstall left vmono.exe in $dir" }
+            if (((Get-UserPath) -contains $dir) -ne $keepsPath) { throw "after uninstall, $dir on the user PATH should be $keepsPath" }
+          }
+          $before = (Get-UserPath) -join ';'
+
+          # The default folder, installed twice: the second must not add it again.
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\vmono\bin'
+          Install-AndCheck $dir
+          Install-AndCheck $dir
+          Uninstall-AndCheck $dir $false
+
+          # A folder whose name needs quoting. It stays on PATH while it holds
+          # anything else.
+          $env:BINDIR = Join-Path $env:RUNNER_TEMP "o'neill bin"
+          Install-AndCheck $env:BINDIR
+          $other = Join-Path $env:BINDIR 'other.txt'
+          New-Item $other | Out-Null
+          Uninstall-AndCheck $env:BINDIR $true
+          Remove-Item $other
+          Uninstall-AndCheck $env:BINDIR $false
+
+          $after = (Get-UserPath) -join ';'
+          if ($after -ne $before) { throw "the user PATH changed from '$before' to '$after'" }
+      # Twice, since cleaning an already clean tree must succeed too.
+      - name: clean
+        shell: bash
+        run: |
+          just clean
+          just clean
+          [ ! -e bin ] && [ ! -e dist ]
 
   # The OpenCode plugin's TypeScript. It is the same on every system, so one
   # is enough; the Go that installs it is covered by the test matrix.

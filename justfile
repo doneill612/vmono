@@ -1,33 +1,75 @@
+# Recipes for building, testing and installing vmono. The commands are the same
+# on every system: a recipe that cannot be written once has a [unix] and a
+# [windows] version. On Windows they run in Windows PowerShell, so no Unix shell
+# is needed. Needs just 1.56 or newer.
+
+[windows]
+set shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
+
 binary  := "vmono"
+exe     := if os_family() == "windows" { binary + ".exe" } else { binary }
 pkg     := "./cmd/vmono"
-out     := "bin/" + binary
-prefix  := env("PREFIX", home_directory() / ".local")
+out     := "bin/" + exe
+prefix  := env("PREFIX", if os_family() == "windows" { env("LOCALAPPDATA") / "Programs" / binary } else { home_directory() / ".local" })
 bindir  := env("BINDIR", prefix / "bin")
-version := env("VERSION", `git describe --tags --always --dirty 2>/dev/null || echo dev`)
+# bindir, escaped for a single-quoted PowerShell string
+ps_bindir := replace(bindir, "'", "''")
+described := if os_family() == "windows" { `$v = git describe --tags --always --dirty 2>$null; if ($v) { $v } else { 'dev' }` } else { `git describe --tags --always --dirty 2>/dev/null || echo dev` }
+version := env("VERSION", described)
 ldflags := "-X github.com/doneill612/vmono/internal/buildinfo.version=" + version
 
 # List the recipes
 default:
     @just --list
 
-# Compile the binary to bin/vmono, stamped with the git version
+# Compile the binary into bin/, stamped with the git version
 build:
-    @mkdir -p bin
     go build -trimpath -ldflags "{{ldflags}}" -o {{out}} {{pkg}}
 
 # Build, then copy the binary to BINDIR (default ~/.local/bin)
+[unix]
 install: build
     install -d "{{bindir}}"
-    install -m 0755 {{out}} "{{bindir}}/{{binary}}"
-    @echo "installed {{bindir}}/{{binary}}"
+    install -m 0755 {{out}} "{{bindir}}/{{exe}}"
+    @echo "installed {{bindir}}/{{exe}}"
     @case ":$PATH:" in *":{{bindir}}:"*) ;; *) echo "note: {{bindir}} is not on your PATH" ;; esac
 
-# Remove the installed binary
-uninstall:
-    rm -f "{{bindir}}/{{binary}}"
+# Build, copy the binary to BINDIR (default %LOCALAPPDATA%\Programs\vmono\bin) and add it to your PATH
+[windows]
+install: build
+    @$ErrorActionPreference = 'Stop'; \
+        $dir = [IO.Path]::GetFullPath('{{ps_bindir}}'); \
+        New-Item -ItemType Directory -Force $dir | Out-Null; \
+        Copy-Item {{out}} (Join-Path $dir '{{exe}}') -Force; \
+        Write-Host ('installed ' + (Join-Path $dir '{{exe}}')); \
+        $path = [Environment]::GetEnvironmentVariable('Path', 'User'); \
+        if (($path -split ';') -notcontains $dir) { \
+            $path = (@($path, $dir) | Where-Object { $_ }) -join ';'; \
+            [Environment]::SetEnvironmentVariable('Path', $path, 'User'); \
+            Write-Host ('note: added ' + $dir + ' to your PATH; open a new terminal to use vmono') \
+        }
 
-# Run vet and the test suite
-test: vet
+# Remove the installed binary
+[unix]
+uninstall:
+    rm -f "{{bindir}}/{{exe}}"
+
+# Remove the installed binary, and its folder from your PATH if that leaves it empty
+[windows]
+uninstall:
+    @$ErrorActionPreference = 'Stop'; \
+        $dir = [IO.Path]::GetFullPath('{{ps_bindir}}'); \
+        $bin = Join-Path $dir '{{exe}}'; \
+        if (Test-Path $bin) { Remove-Item $bin }; \
+        if (-not (Test-Path (Join-Path $dir '*'))) { \
+            $path = [Environment]::GetEnvironmentVariable('Path', 'User'); \
+            $path = (($path -split ';') | Where-Object { $_ -and $_ -ne $dir }) -join ';'; \
+            [Environment]::SetEnvironmentVariable('Path', $path, 'User') \
+        }
+
+# Run vet and the test suite; arguments go to go test
+[unix]
+test *args: vet
     #!/usr/bin/env sh
     set -eu
     # On macOS, /usr/bin/git is a shim that finds the real git on every call. The
@@ -35,7 +77,12 @@ test: vet
     if [ "$(uname -s)" = Darwin ] && real_git=$(xcrun -f git 2>/dev/null); then
         PATH="$(dirname "$real_git"):$PATH"
     fi
-    go test ./...
+    go test ./... {{args}}
+
+# Run vet and the test suite; arguments go to go test
+[windows]
+test *args: vet
+    go test ./... {{args}}
 
 # Run go vet
 vet:
@@ -50,5 +97,11 @@ snapshot:
     goreleaser release --snapshot --clean
 
 # Remove build output
+[unix]
 clean:
     rm -rf bin dist
+
+# Remove build output
+[windows]
+clean:
+    foreach ($d in 'bin', 'dist') { if (Test-Path $d) { Remove-Item -Recurse -Force $d -ErrorAction Stop } }

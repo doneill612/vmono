@@ -2,48 +2,36 @@
 
 [← vmono](../README.md)
 
-```sh
-go vet ./...
-go test ./...
-```
-
-Integration tests build throwaway source repos with a bare remote in a temp directory and run real create, edit, sync, migrate and delete cycles. They never touch your config, state or git identity. CI runs on Linux, macOS and Windows.
-
 ## Build tasks
 
-On macOS and Linux, with [`just`](https://github.com/casey/just) (`brew install just`):
+Every build task is a [`just`](https://github.com/casey/just) recipe, and the commands are the same on macOS, Linux and Windows. You need Go 1.25 or newer, git 2.30 or newer and `just` 1.56 or newer:
 
 ```sh
-just build      # build to bin/vmono
-just test       # go vet, then go test
-just plugin-check  # type-check and test the OpenCode plugin (needs Node 24 or newer)
-just install    # build and copy to ~/.local/bin (see Installation)
-just uninstall  # remove the installed binary
-just clean      # remove bin/ and dist/
-just snapshot   # dry-run the release build (needs GoReleaser)
+brew install just                         # macOS, or Linux with Homebrew
+winget install --id Casey.Just --exact    # Windows
 ```
 
-Run `just` with no arguments to list the recipes. `PREFIX` or `BINDIR` in the environment changes where `install` puts the binary.
+For other systems, see [how to install `just`](https://github.com/casey/just#installation); some Linux distributions package an older version. On Windows the recipes run in Windows PowerShell, which comes with Windows, so no Unix shell is needed.
 
-The same tasks on Windows, in PowerShell from the repo root:
+From the repo root:
 
-```powershell
-# Build to bin\vmono.exe (just build)
-$version = git describe --tags --always --dirty 2>$null; if (-not $version) { $version = 'dev' }
-go build -trimpath -ldflags "-X github.com/doneill612/vmono/internal/buildinfo.version=$version" -o bin\vmono.exe .\cmd\vmono
-
-# Test (just test)
-go vet ./...
-go test ./...
-
-# Clean (just clean)
-Remove-Item -Recurse -Force bin, dist -ErrorAction SilentlyContinue
-
-# Dry-run the release build (just snapshot); needs GoReleaser
-goreleaser release --snapshot --clean
+```sh
+just build          # build to bin/vmono (bin\vmono.exe on Windows)
+just test           # go vet, then go test; arguments go to go test
+just vet            # go vet only
+just install        # build, then install the binary (see Installation)
+just uninstall      # remove the installed binary
+just clean          # remove bin/ and dist/
+just snapshot       # dry-run the release build (needs GoReleaser)
 ```
 
-For installing and uninstalling by hand on Windows, see [Installation](installation.md). [GoReleaser](https://goreleaser.com) is only needed for the dry run.
+Run `just` with no arguments to list the recipes. `PREFIX` or `BINDIR` in the environment changes where `install` puts the binary. [GoReleaser](https://goreleaser.com) is only needed for the dry run.
+
+## Tests
+
+Integration tests build throwaway source repos with a bare remote in a temp directory and run real create, edit, sync, migrate and delete cycles. They never touch your config, state or git identity.
+
+CI tests, builds, installs and uninstalls through these recipes on Linux, macOS and Windows, with the oldest supported `just`.
 
 ## The OpenCode plugin
 
