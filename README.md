@@ -36,6 +36,8 @@ irm https://github.com/doneill612/vmono/releases/latest/download/install.ps1 | i
 
 This installs `vmono` to `~/.local/bin` (`%LOCALAPPDATA%\Programs\vmono\bin` on Windows), so make sure that is on your `PATH`. Requires git 2.30 or newer. Check with `vmono --version`.
 
+Update later with `vmono update`.
+
 To pin a version, change the install location, build from source, or uninstall, see [Installation](docs/installation.md).
 
 ## Quick start
