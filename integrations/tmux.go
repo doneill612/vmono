@@ -74,7 +74,7 @@ func tmuxSourceLine(path string) string {
 // installTmux writes vmono.tmux and makes sure the tmux.conf in use has
 // exactly one marked line sourcing it, replacing an older one in place.
 func installTmux(i Integration, e Env) ([]Change, error) {
-	changes, err := writeFiles(i, e)
+	changes, err := writeFiles(i, e.Dir(i.Name))
 	if err != nil {
 		return changes, err
 	}
@@ -173,7 +173,7 @@ func tmuxStatus(i Integration, e Env) Status {
 			break
 		}
 	}
-	present, current := filesCurrent(i, e)
+	present, current := filesCurrent(i, e.Dir(i.Name))
 	st.Installed = st.Wired != "" && present
 	st.Outdated = st.Installed && !current
 	return st

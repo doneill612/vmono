@@ -4,20 +4,21 @@
 // Each subdirectory is one integration and is embedded in the vmono binary,
 // so `vmono integration install <name>` always writes the files that match
 // the version being run, the same way the Claude Code plugin is rebuilt from
-// the binary on every launch. The files are plain config for the tool
-// (tmux and herdr key bindings)
-// and are meant to be read: this directory is the documentation of what an
-// install changes.
+// the binary on every launch. The files are config or plugin source for the
+// tool (tmux and herdr key bindings, an OpenCode plugin) and are meant to be
+// read: this directory is the documentation of what an install changes.
 //
-// An integration has two halves. The files here make the tool reach vmono
-// (a tmux key that opens the TUI in a popup). The other half is a launcher
-// in internal/launcher that makes vmono reach the tool (starting a session's
+// The files here make the tool reach vmono, as with a tmux key that opens the
+// TUI in a popup. A terminal tool's integration also pairs with a launcher in
+// internal/launcher that makes vmono reach the tool (starting a session's
 // harness in its own tmux session). Installing an integration names the
-// launcher it pairs with, and the CLI turns it on in vmono's config.
+// launcher it pairs with, if any, and the CLI turns it on in vmono's config.
 //
-// Installs only ever add one marked line or block to a file the user owns (such
-// as tmux.conf) and keep everything else in vmono's own config directory, so
-// uninstalling removes exactly what was added and nothing more.
+// Uninstalling removes exactly what was added and nothing more. An install
+// either adds one marked line or block to a file the user owns (such as
+// tmux.conf) and keeps everything else in vmono's own config directory, or,
+// for a tool that discovers plugins, writes marked files to a plugin directory
+// of vmono's own there.
 package integrations
 
 import (
@@ -28,7 +29,7 @@ import (
 	"sort"
 )
 
-//go:embed tmux herdr
+//go:embed tmux herdr opencode/*.ts
 var files embed.FS
 
 // Env is where an integration reads and writes. The CLI fills it from the
@@ -45,6 +46,13 @@ type Env struct {
 	HerdrConfig string
 	// Key is the key to bind instead of the default; only herdr takes one.
 	Key string
+	// OpenCodeConfigDir is $OPENCODE_CONFIG_DIR, or "" when unset.
+	OpenCodeConfigDir string
+	// OpenCodeIsV1 reports whether the installed OpenCode is older than 2.0;
+	// nil counts as no. Only the opencode install asks.
+	OpenCodeIsV1 func() bool
+	// Force installs despite a check that would refuse; only opencode has one.
+	Force bool
 }
 
 // Dir returns the directory an integration's own files are written to.
@@ -91,6 +99,8 @@ type Integration struct {
 	// Reload is the command that makes the running tool pick an install up.
 	Reload string
 
+	// header, when set, returns a line put at the top of each file.
+	header    func(file string) string
 	install   func(Integration, Env) ([]Change, error)
 	uninstall func(Integration, Env) ([]Change, error)
 	status    func(Integration, Env) Status
@@ -106,15 +116,20 @@ func (i Integration) Uninstall(e Env) ([]Change, error) { return i.uninstall(i, 
 // Status reports whether the integration is installed and current.
 func (i Integration) Status(e Env) Status { return i.status(i, e) }
 
-// Content returns the embedded content of one of the integration's files.
+// Content returns one of the integration's files as an install writes it.
 func (i Integration) Content(file string) ([]byte, error) {
-	return files.ReadFile(i.Name + "/" + file)
+	b, err := files.ReadFile(i.Name + "/" + file)
+	if err != nil || i.header == nil {
+		return b, err
+	}
+	return append([]byte(i.header(file)), b...), nil
 }
 
 // registry holds every integration by name.
 var registry = map[string]Integration{
-	tmuxIntegration.Name:  tmuxIntegration,
-	herdrIntegration.Name: herdrIntegration,
+	tmuxIntegration.Name:     tmuxIntegration,
+	herdrIntegration.Name:    herdrIntegration,
+	openCodeIntegration.Name: openCodeIntegration,
 }
 
 // All returns every integration, sorted by name.
@@ -140,17 +155,17 @@ func Get(name string) (Integration, error) {
 	return i, nil
 }
 
-// writeFiles writes every embedded file of an integration under its own
-// directory and reports which ones were created or updated. Files whose
-// content already matches are left alone.
-func writeFiles(i Integration, e Env) ([]Change, error) {
+// writeFiles writes every file of an integration under dir and reports which
+// ones were created or updated. Files whose content already matches are left
+// alone.
+func writeFiles(i Integration, dir string) ([]Change, error) {
 	var changes []Change
 	for _, f := range i.Files {
 		want, err := i.Content(f)
 		if err != nil {
 			return changes, err
 		}
-		dst := filepath.Join(e.Dir(i.Name), filepath.FromSlash(f))
+		dst := filepath.Join(dir, filepath.FromSlash(f))
 		have, err := os.ReadFile(dst)
 		action := "updated"
 		switch {
@@ -172,16 +187,16 @@ func writeFiles(i Integration, e Env) ([]Change, error) {
 	return changes, nil
 }
 
-// filesCurrent reports whether every embedded file is written, and whether
-// all of them match this binary.
-func filesCurrent(i Integration, e Env) (present, current bool) {
+// filesCurrent reports whether every file of an integration is written under
+// dir, and whether all of them match this binary.
+func filesCurrent(i Integration, dir string) (present, current bool) {
 	present, current = true, true
 	for _, f := range i.Files {
 		want, err := i.Content(f)
 		if err != nil {
 			return false, false
 		}
-		have, err := os.ReadFile(filepath.Join(e.Dir(i.Name), filepath.FromSlash(f)))
+		have, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(f)))
 		if err != nil {
 			present, current = false, false
 			continue
