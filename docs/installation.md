@@ -36,42 +36,24 @@ A tarball downloaded in a browser on macOS is quarantined by Gatekeeper; clear i
 
 ## From source
 
-Requires [Go](https://go.dev/dl/) 1.25 or newer and git 2.30 or newer. Every route below installs the same binary; pick the one for your platform.
-
-**macOS and Linux** (and WSL), with `make`:
+Requires [Go](https://go.dev/dl/) 1.25 or newer, git 2.30 or newer and [`just`](https://github.com/casey/just) 1.56 or newer (`brew install just`, or `winget install --id Casey.Just --exact` on Windows). The commands are the same on every system:
 
 ```sh
 git clone https://github.com/doneill612/vmono
 cd vmono
-make install
+just install
 ```
 
-This builds the binary and copies it to `~/.local/bin/vmono`. Override the location with `PREFIX=` or `BINDIR=`.
+This builds the binary, stamped with the git version, and installs it:
 
-**Windows**, in PowerShell. `make` is not normally installed on Windows, so these are the same steps by hand:
+| System | Installs to | `PATH` |
+| --- | --- | --- |
+| macOS, Linux, WSL | `~/.local/bin/vmono` | Make sure the folder is on it |
+| Windows | `%LOCALAPPDATA%\Programs\vmono\bin\vmono.exe` | The folder is added to your user `PATH`; open a new terminal afterwards |
 
-```powershell
-git clone https://github.com/doneill612/vmono
-cd vmono
+Set `PREFIX` or `BINDIR` in the environment to change the location (`BINDIR=/usr/local/bin just install`, or `$env:BINDIR = 'C:\tools'; just install` in PowerShell). On Windows the default is the same place as the install script, so either one can replace the other.
 
-# Build, stamped with the git version
-$version = git describe --tags --always --dirty 2>$null; if (-not $version) { $version = 'dev' }
-go build -trimpath -ldflags "-X github.com/doneill612/vmono/internal/buildinfo.version=$version" -o bin\vmono.exe .\cmd\vmono
-
-# Install to the same folder as the install script, and add it to your user PATH
-$dir = Join-Path $env:LOCALAPPDATA 'Programs\vmono\bin'
-New-Item -ItemType Directory -Force $dir | Out-Null
-Copy-Item bin\vmono.exe $dir -Force
-$userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-if (($userPath -split ';') -notcontains $dir) {
-    $newPath = (@($userPath, $dir) | Where-Object { $_ }) -join ';'
-    [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
-}
-```
-
-This installs to `%LOCALAPPDATA%\Programs\vmono\bin`, the same place as the install script, so either one can replace the other. Open a new terminal afterwards so the `PATH` change takes effect.
-
-**Any OS, without cloning**, with `go install`:
+**Without cloning**, with `go install`, which needs only Go and git:
 
 ```sh
 go install github.com/doneill612/vmono/cmd/vmono@latest
@@ -79,13 +61,13 @@ go install github.com/doneill612/vmono/cmd/vmono@latest
 
 Go puts the binary in `$(go env GOPATH)/bin` (`%USERPROFILE%\go\bin` on Windows), which must be on your `PATH`. The version is read from the module, so `vmono --version` reports the tag.
 
-The other Makefile tasks, and their PowerShell equivalents, are in [Development](development.md).
+The other `just` recipes are in [Development](development.md).
 
 ## Uninstalling
 
-Delete the `vmono` binary. On macOS and Linux, `make uninstall` from a clone of the repo does the same for a source install.
+Delete the `vmono` binary. For a source install, `just uninstall` from a clone of the repo does that; on Windows it also removes the folder from your user `PATH` if nothing else is left in it. Pass the same `PREFIX` or `BINDIR` you installed with.
 
-On Windows, remove the binary and its folder from your user `PATH`, in PowerShell:
+If you used the install script on Windows, remove the binary and its folder from your user `PATH`, in PowerShell:
 
 ```powershell
 $dir = Join-Path $env:LOCALAPPDATA 'Programs\vmono\bin'
