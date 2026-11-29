@@ -1,6 +1,7 @@
-// Package selfupdate finds vmono's releases and compares them with the running
-// build. It reads the releases the way install.sh and install.ps1 do, so it
-// never needs the GitHub API or its rate limits. Both front ends call it.
+// Package selfupdate finds vmono's releases, compares them with the running
+// build and installs one over it. It reads the releases the way install.sh and
+// install.ps1 do, so it never needs the GitHub API or its rate limits. Both
+// front ends call it.
 package selfupdate
 
 import (
@@ -11,7 +12,9 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 
@@ -27,7 +30,7 @@ const DefaultBase = "https://github.com/doneill612/vmono/releases"
 // need a shorter limit pass a context with a deadline.
 const requestTimeout = 5 * time.Minute
 
-// Updater looks up releases on behalf of one build of vmono.
+// Updater looks up and installs releases on behalf of one build of vmono.
 type Updater struct {
 	// Base is the releases URL, without a trailing slash.
 	Base string
@@ -39,6 +42,13 @@ type Updater struct {
 	// Method is how the running binary was built, as buildinfo.Method
 	// reports it.
 	Method string
+	// GOOS and GOARCH pick the release archive.
+	GOOS, GOARCH string
+	// Exe is the binary Install replaces, with symlinks resolved. It is empty
+	// when the running binary cannot be found.
+	Exe string
+	// Verify checks that a downloaded binary works before it replaces Exe.
+	Verify func(ctx context.Context, path string) error
 }
 
 // Status compares the running build with a release.
@@ -65,7 +75,26 @@ func New() *Updater {
 		Client:  &http.Client{Timeout: requestTimeout},
 		Current: buildinfo.Version(),
 		Method:  buildinfo.Method(),
+		GOOS:    runtime.GOOS,
+		GOARCH:  runtime.GOARCH,
+		Exe:     executable(),
+		Verify:  runsVersion,
 	}
+}
+
+// executable returns the path of the running binary with symlinks resolved, so
+// that updating through a link replaces the file it points at, or "" when it
+// cannot be found.
+func executable() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	resolved, err := filepath.EvalSymlinks(exe)
+	if err != nil {
+		return ""
+	}
+	return resolved
 }
 
 // Latest returns the tag of the newest release that is not a prerelease. It
