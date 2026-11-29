@@ -11,32 +11,34 @@ Integration tests build throwaway source repos with a bare remote in a temp dire
 
 ## Build tasks
 
-On macOS and Linux, with `make`:
+On macOS and Linux, with [`just`](https://github.com/casey/just) (`brew install just`):
 
 ```sh
-make build      # build to bin/vmono
-make test       # go vet, then go test
-make install    # build and copy to ~/.local/bin (see Installation)
-make uninstall  # remove the installed binary
-make clean      # remove bin/ and dist/
-make snapshot   # dry-run the release build (needs GoReleaser)
+just build      # build to bin/vmono
+just test       # go vet, then go test
+just install    # build and copy to ~/.local/bin (see Installation)
+just uninstall  # remove the installed binary
+just clean      # remove bin/ and dist/
+just snapshot   # dry-run the release build (needs GoReleaser)
 ```
+
+Run `just` with no arguments to list the recipes. `PREFIX` or `BINDIR` in the environment changes where `install` puts the binary.
 
 The same tasks on Windows, in PowerShell from the repo root:
 
 ```powershell
-# Build to bin\vmono.exe (make build)
+# Build to bin\vmono.exe (just build)
 $version = git describe --tags --always --dirty 2>$null; if (-not $version) { $version = 'dev' }
 go build -trimpath -ldflags "-X github.com/doneill612/vmono/internal/buildinfo.version=$version" -o bin\vmono.exe .\cmd\vmono
 
-# Test (make test)
+# Test (just test)
 go vet ./...
 go test ./...
 
-# Clean (make clean)
+# Clean (just clean)
 Remove-Item -Recurse -Force bin, dist -ErrorAction SilentlyContinue
 
-# Dry-run the release build (make snapshot); needs GoReleaser
+# Dry-run the release build (just snapshot); needs GoReleaser
 goreleaser release --snapshot --clean
 ```
 
