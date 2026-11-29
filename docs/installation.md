@@ -22,7 +22,7 @@ The script downloads the archive for your OS and CPU from the latest [release](h
 | --- | --- |
 | `VMONO_VERSION` | Install a specific release, e.g. `v0.1.0`, instead of the latest. On macOS and Linux you can also pass it as an argument: `... \| sh -s v0.1.0` |
 | `VMONO_INSTALL_DIR` | Install somewhere else |
-| `VMONO_DOWNLOAD_BASE` | Download from a mirror of the releases page |
+| `VMONO_DOWNLOAD_BASE` | Download from a mirror of the releases page. [`vmono update`](#updating) reads it too |
 
 To check what you have, run `vmono --version`.
 
@@ -33,6 +33,28 @@ gh release verify-asset v0.1.0 vmono_linux_amd64.tar.gz --repo doneill612/vmono
 ```
 
 A tarball downloaded in a browser on macOS is quarantined by Gatekeeper; clear it with `xattr -d com.apple.quarantine vmono`. The install script doesn't need this.
+
+## Updating
+
+```sh
+vmono update              # install the latest release, if it is newer
+vmono update v0.2.0       # install exactly this one, older or a prerelease included
+vmono update --check      # only report what is available
+```
+
+`vmono update` downloads the archive for your OS and CPU, checks it against the release's `checksums.txt`, makes sure the new binary runs, and then puts it where the running one is. If any step fails, the binary you have is left as it was. Releases from before this command existed don't have it, so to go back to one and update again later, use the install script.
+
+`--check` exits `0` whether or not there is an update. In a script, read `update_available` from `vmono update --check --json`, which also reports `current`, `target` and `method` (`release`, `go-install` or `source`). It is `false` when the running version is a `dev` build, which can't be compared.
+
+| Situation | What to do |
+| --- | --- |
+| Installed with `go install` | `vmono update` refuses; run `go install github.com/doneill612/vmono/cmd/vmono@latest`. `--force` installs the release build instead |
+| Built from source | `vmono update` refuses; pull and run `just install`. `--force` installs the release build instead |
+| The binary's folder isn't writable | Run it with `sudo` (an administrator terminal on Windows), or reinstall with the install script and `VMONO_INSTALL_DIR` |
+| Windows | A running program can't be overwritten, so the old binary is renamed to `vmono.exe.old` and deleted by a later run |
+| A mirror | Set `VMONO_DOWNLOAD_BASE`. Besides `download/<tag>/<file>`, the mirror must redirect `latest` to a URL ending in `tag/<tag>` |
+
+The [TUI](tui.md#update-notice) says in its top bar when a newer release is out.
 
 ## From source
 

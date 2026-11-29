@@ -10,12 +10,15 @@ import (
 
 	"github.com/doneill612/vmono/internal/cli"
 	"github.com/doneill612/vmono/internal/harness"
+	"github.com/doneill612/vmono/internal/selfupdate"
 	"github.com/doneill612/vmono/internal/tui"
 )
 
 // main runs the root command. With no arguments the TUI opens; any
-// subcommand is handled by Cobra.
+// subcommand is handled by Cobra. First, it removes what an earlier self-update
+// could not.
 func main() {
+	selfupdate.CleanupOld()
 	if err := cli.NewRoot(tui.Run).Execute(); err != nil {
 		var he *harness.ExitError
 		if !errors.As(err, &he) {
