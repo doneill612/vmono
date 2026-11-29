@@ -87,10 +87,19 @@ func overlay(bg, fg string, x, y int) string {
 	return strings.Join(bgLines, "\n")
 }
 
+// barStatus is something the top bar says for as long as it holds, unlike a
+// notice. texts are the ways of saying it, longest first.
+type barStatus struct {
+	style lipgloss.Style
+	texts []string
+}
+
 // renderTopBar draws the single line at the top: the app badge, the
 // breadcrumb trail leading to the current view with the last one emphasized,
-// and a short summary at the right edge.
-func renderTopBar(w int, crumbs []string, summary string) string {
+// and at the right edge the status, if there is one, and a short summary. Short
+// of room, the status is shortened to keep the summary, then the summary is
+// dropped; the breadcrumbs come before both.
+func renderTopBar(w int, crumbs []string, summary string, status barStatus) string {
 	left := " " + styleBadge.Render(" vmono ")
 	for i, c := range crumbs {
 		sep := styleDim.Render(" › ")
@@ -103,7 +112,13 @@ func renderTopBar(w int, crumbs []string, summary string) string {
 		}
 		left += sep + st.Render(c)
 	}
-	right := styleDim.Render(summary) + " "
+	right := ""
+	for _, end := range topBarEnds(summary, status) {
+		if lipgloss.Width(left)+lipgloss.Width(end) < w {
+			right = end
+			break
+		}
+	}
 	space := w - lipgloss.Width(left) - lipgloss.Width(right)
 	if space < 1 {
 		return clip(left, w)
@@ -111,39 +126,28 @@ func renderTopBar(w int, crumbs []string, summary string) string {
 	return clip(left+strings.Repeat(" ", space)+right, w)
 }
 
+// topBarEnds lists what can stand at the right of the top bar, best first.
+func topBarEnds(summary string, status barStatus) []string {
+	sum := styleDim.Render(summary)
+	var ends []string
+	if summary != "" {
+		for _, text := range status.texts {
+			ends = append(ends, status.style.Render(text)+styleDim.Render(" · ")+sum+" ")
+		}
+	}
+	for _, text := range status.texts {
+		ends = append(ends, status.style.Render(text)+" ")
+	}
+	return append(ends, sum+" ")
+}
+
 // renderRule draws a full-width dim rule.
 func renderRule(w int) string { return styleDim.Render(strings.Repeat("─", w)) }
-
-// renderHints draws as many of the keys, from the first, as fit in avail
-// cells, after a space of margin.
-func renderHints(hints []hint, avail int) string {
-	line := " "
-	for i, h := range hints {
-		item := styleLabel.Render(h.key) + " " + styleDim.Render(h.label)
-		if i > 0 {
-			item = "  " + item
-		}
-		if lipgloss.Width(line)+lipgloss.Width(item) > avail {
-			break
-		}
-		line += item
-	}
-	return line
-}
-
-// footerStatus is something the footer says for as long as it holds, as
-// opposed to a notice. texts are the ways of saying it, longest first.
-type footerStatus struct {
-	style lipgloss.Style
-	texts []string
-}
 
 // renderFooter draws the bottom line: the keys worth knowing here at the
 // left, as many as fit, and the notice at the right. A notice takes room from
 // the keys rather than the other way round, since it is what just happened.
-// Without a notice the status goes there, in the longest form that leaves room
-// for every key; when none does, it is left out.
-func renderFooter(w int, hints []hint, notice string, isErr bool, status footerStatus) string {
+func renderFooter(w int, hints []hint, notice string, isErr bool) string {
 	right := ""
 	if notice != "" {
 		st := styleOK
@@ -151,16 +155,19 @@ func renderFooter(w int, hints []hint, notice string, isErr bool, status footerS
 			st = styleErr
 		}
 		right = st.Render(truncate(notice, max(w-6, 1))) + " "
-	} else {
-		room := w - lipgloss.Width(renderHints(hints, w)) - 3
-		for _, text := range status.texts {
-			if lipgloss.Width(text) <= room {
-				right = status.style.Render(text) + " "
-				break
-			}
-		}
 	}
-	left := renderHints(hints, w-lipgloss.Width(right)-2)
+	left := " "
+	avail := w - lipgloss.Width(right) - 2
+	for i, h := range hints {
+		item := styleLabel.Render(h.key) + " " + styleDim.Render(h.label)
+		if i > 0 {
+			item = "  " + item
+		}
+		if lipgloss.Width(left)+lipgloss.Width(item) > avail {
+			break
+		}
+		left += item
+	}
 	space := w - lipgloss.Width(left) - lipgloss.Width(right)
 	if space < 1 {
 		return clip(left, w)

@@ -156,7 +156,7 @@ type App struct {
 	bar      cmdBar
 	notice   string
 	noticeEr bool
-	// updates is the check for a newer vmono, reported in the footer.
+	// updates is the check for a newer vmono, reported in the top bar.
 	updates updateCheck
 }
 
@@ -433,7 +433,7 @@ func (a *App) View() string {
 		}
 	}
 
-	parts := []string{renderTopBar(w, crumbs, a.summary()), renderRule(w)}
+	parts := []string{renderTopBar(w, crumbs, a.summary(), a.updateStatus()), renderRule(w)}
 	if a.bar.active {
 		parts = append(parts, a.bar.view(w))
 	}
@@ -451,7 +451,7 @@ func (a *App) View() string {
 		dw, dh := lipgloss.Width(firstLine(d)), strings.Count(d, "\n")+1
 		body = overlay(body, d, max((w-dw)/2, 0), max((bodyH-dh)/2, 0))
 	}
-	parts = append(parts, body, renderFooter(w, a.footer(), a.notice, a.noticeEr, a.updateStatus()))
+	parts = append(parts, body, renderFooter(w, a.footer(), a.notice, a.noticeEr))
 	return strings.Join(parts, "\n")
 }
 

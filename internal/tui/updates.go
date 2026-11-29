@@ -39,7 +39,7 @@ func latestRelease(ctx context.Context) (string, error) {
 	return selfupdate.New().Cached(ctx, updateMaxAge)
 }
 
-// checkUpdates turns on the footer's update notice, comparing the releases
+// checkUpdates turns on the top bar's update notice, comparing the releases
 // source reports with the running version, current. Without it the TUI makes no
 // request.
 func (a *App) checkUpdates(current string, source func(context.Context) (string, error)) {
@@ -62,7 +62,7 @@ func (a *App) lookForUpdate() tea.Cmd {
 }
 
 // receiveUpdate records the outcome of the check. A failure, such as having no
-// connection, is only mentioned in the footer: nothing else depends on it.
+// connection, is only mentioned in the top bar: nothing else depends on it.
 func (a *App) receiveUpdate(m updateMsg) {
 	a.updates.failed = m.err != nil
 	a.updates.newer = ""
@@ -71,15 +71,15 @@ func (a *App) receiveUpdate(m updateMsg) {
 	}
 }
 
-// updateStatus is what the footer says about updates, if anything.
-func (a *App) updateStatus() footerStatus {
+// updateStatus is what the top bar says about updates, if anything.
+func (a *App) updateStatus() barStatus {
 	switch {
 	case a.updates.newer != "":
 		short := "update " + a.updates.newer
-		return footerStatus{styleTitle, []string{short + " available · vmono update", short}}
+		return barStatus{styleTitle, []string{short + " available · vmono update", short}}
 	case a.updates.failed:
-		return footerStatus{styleDim, []string{"couldn't check for updates"}}
+		return barStatus{styleDim, []string{"couldn't check for updates"}}
 	default:
-		return footerStatus{}
+		return barStatus{}
 	}
 }

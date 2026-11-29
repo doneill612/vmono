@@ -54,7 +54,7 @@ vmono update --check      # only report what is available
 | Windows | A running program can't be overwritten, so the old binary is renamed to `vmono.exe.old` and deleted by a later run |
 | A mirror | Set `VMONO_DOWNLOAD_BASE`. Besides `download/<tag>/<file>`, the mirror must redirect `latest` to a URL ending in `tag/<tag>` |
 
-The [TUI](tui.md#update-notice) says in its footer when a newer release is out.
+The [TUI](tui.md#update-notice) says in its top bar when a newer release is out.
 
 ## From source
 
