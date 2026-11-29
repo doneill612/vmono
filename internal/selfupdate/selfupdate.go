@@ -49,6 +49,8 @@ type Updater struct {
 	Exe string
 	// Verify checks that a downloaded binary works before it replaces Exe.
 	Verify func(ctx context.Context, path string) error
+	// CacheFile remembers the latest release between runs; "" turns that off.
+	CacheFile string
 }
 
 // Status compares the running build with a release.
@@ -71,14 +73,15 @@ func New() *Updater {
 		base = DefaultBase
 	}
 	return &Updater{
-		Base:    strings.TrimRight(base, "/"),
-		Client:  &http.Client{Timeout: requestTimeout},
-		Current: buildinfo.Version(),
-		Method:  buildinfo.Method(),
-		GOOS:    runtime.GOOS,
-		GOARCH:  runtime.GOARCH,
-		Exe:     executable(),
-		Verify:  runsVersion,
+		Base:      strings.TrimRight(base, "/"),
+		Client:    &http.Client{Timeout: requestTimeout},
+		Current:   buildinfo.Version(),
+		Method:    buildinfo.Method(),
+		GOOS:      runtime.GOOS,
+		GOARCH:    runtime.GOARCH,
+		Exe:       executable(),
+		Verify:    runsVersion,
+		CacheFile: cacheFile(),
 	}
 }
 
@@ -126,7 +129,8 @@ func (u *Updater) Latest(ctx context.Context) (string, error) {
 
 // Check compares the running build with the release tagged want, or with the
 // latest release when want is empty. A named release must exist; its leading
-// "v" may be left off.
+// "v" may be left off. It always asks the server, and remembers the latest
+// release it learns of for Cached.
 func (u *Updater) Check(ctx context.Context, want string) (Status, error) {
 	var tag string
 	if want == "" {
@@ -134,6 +138,7 @@ func (u *Updater) Check(ctx context.Context, want string) (Status, error) {
 		if err != nil {
 			return Status{}, err
 		}
+		u.remember(latest)
 		tag = latest
 	} else {
 		if !Comparable(want) {

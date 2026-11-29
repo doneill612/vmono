@@ -73,6 +73,10 @@ func TestUpdateCheck(t *testing.T) {
 	if got := content(t, exe); got != "old" {
 		t.Errorf("--check replaced the binary: %q", got)
 	}
+	cache := content(t, filepath.Join(os.Getenv("VMONO_STATE_DIR"), "update-check.json"))
+	if !strings.Contains(cache, `"latest":"v0.4.0"`) {
+		t.Errorf("--check did not cache the latest release: %s", cache)
+	}
 }
 
 func TestUpdateInstalls(t *testing.T) {
