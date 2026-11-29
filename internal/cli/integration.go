@@ -44,6 +44,22 @@ func openCodeIsV1() bool {
 	return err == nil && !render.OpenCodeV2(bin)
 }
 
+// openCodePluginState reports whether the OpenCode integration is installed
+// and out of date, for doctor. When that cannot be told it reports a current
+// install, so that nothing is said.
+func openCodePluginState() (installed, outdated bool) {
+	e, err := integrationEnv()
+	if err != nil {
+		return true, false
+	}
+	i, err := integrations.Get("opencode")
+	if err != nil {
+		return true, false
+	}
+	st := i.Status(e)
+	return st.Installed, st.Outdated
+}
+
 // newIntegrationCmd builds `vmono integration`, which installs vmono's
 // integrations with other tools. The files each one writes live in the
 // repository's integrations/ directory and are embedded in the binary; see
