@@ -2,8 +2,12 @@ package tui
 
 import (
 	"errors"
+	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/doneill612/vmono/internal/config"
 	"github.com/doneill612/vmono/internal/core"
@@ -71,8 +75,9 @@ func TestHandoffReturnsToTUIAsChild(t *testing.T) {
 	}
 
 	stubRun(t, func(*harness.Launch, bool) error { return errors.New("could not start") })
-	if msg, again, _ = handoff(c, &LaunchRequest{Package: "p"}); !again || msg != "could not start" {
-		t.Errorf("start failure should reopen Home with a message: %q, %v", msg, again)
+	msg, again, err = handoff(c, &LaunchRequest{Package: "p"})
+	if !again || msg != "" || err == nil || err.Error() != "could not start" {
+		t.Errorf("start failure should reopen Home with an error: %q, %v, %v", msg, again, err)
 	}
 }
 
@@ -124,8 +129,8 @@ func TestHandoffWithAMultiplexer(t *testing.T) {
 	}
 
 	stubLauncher(t, &fakeLauncher{err: errors.New("tmux new-session: duplicate session")})
-	if msg, again, err := handoff(c, &LaunchRequest{Package: "p"}); !again || msg == "" || err != nil {
-		t.Errorf("a launch failure should reopen Home with a message: %q %v %v", msg, again, err)
+	if msg, again, err := handoff(c, &LaunchRequest{Package: "p"}); !again || msg != "" || err == nil {
+		t.Errorf("a launch failure should reopen Home with an error: %q %v %v", msg, again, err)
 	}
 }
 
@@ -138,12 +143,64 @@ func TestHandoffReportsPrepareFailuresOnHome(t *testing.T) {
 		{Package: "p", Harness: "nope"},
 	} {
 		msg, again, err := handoff(c, req)
-		if !again || msg == "" || err != nil {
+		if !again || msg != "" || err == nil {
 			t.Errorf("%+v: msg=%q again=%v err=%v", req, msg, again, err)
 		}
 	}
 	c.Cfg.Harness["gone"] = config.Harness{Command: "definitely-not-installed-xyz"}
-	if msg, again, _ := handoff(c, &LaunchRequest{Package: "p", Harness: "gone"}); !again || msg == "" {
-		t.Errorf("missing command should surface on Home: %q %v", msg, again)
+	if _, again, err := handoff(c, &LaunchRequest{Package: "p", Harness: "gone"}); !again || err == nil {
+		t.Errorf("missing command should surface on Home: %v %v", again, err)
+	}
+}
+
+// TestRunShowsAFailedLaunchAsAnError drives Run's loop: the notice it was
+// given and the reason a launch failed are errors, and neither outlives the
+// reopening it belongs to.
+func TestRunShowsAFailedLaunchAsAnError(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses sh")
+	}
+	env := testutil.NewEnv(t)
+	testutil.WriteFile(t, filepath.Join(env.Root, "cfg", "config.toml"), `
+default_harness = "fake"
+return_to_tui = true
+
+[harness.fake]
+command = "sh"
+
+[harness.missing]
+command = "definitely-not-installed-xyz"
+`)
+	seed(t, env, "p", env.NewSource(t, "alpha"))
+	stubRun(t, func(*harness.Launch, bool) error { return nil })
+
+	type arrival struct {
+		notice string
+		failed bool
+	}
+	var seen []arrival
+	launches := []*LaunchRequest{{Package: "p", Harness: "missing"}, {Package: "p"}, nil}
+	orig := runProgram
+	t.Cleanup(func() { runProgram = orig })
+	runProgram = func(app *App) (tea.Model, error) {
+		app.env.launch = launches[len(seen)]
+		seen = append(seen, arrival{app.notice, app.noticeEr})
+		return app, nil
+	}
+
+	if err := Run("auto-update failed", true); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) != 3 {
+		t.Fatalf("opened %d times: %+v", len(seen), seen)
+	}
+	if want := (arrival{"auto-update failed", true}); seen[0] != want {
+		t.Errorf("on opening: %+v", seen[0])
+	}
+	if !seen[1].failed || !strings.Contains(seen[1].notice, "definitely-not-installed-xyz") {
+		t.Errorf("after a failed launch: %+v", seen[1])
+	}
+	if want := (arrival{}); seen[2] != want {
+		t.Errorf("after a harness that ran: %+v", seen[2])
 	}
 }

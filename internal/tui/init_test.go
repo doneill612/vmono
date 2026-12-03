@@ -59,11 +59,11 @@ func TestInitializeReportsFailuresAndQuitsForAMultiplexer(t *testing.T) {
 		t.Errorf("a harness's own exit is not a failure: %q %v %v", msg, again, err)
 	}
 	stubInit(t, func(*harness.Launch) error { return errors.New("could not start") })
-	if msg, again, _ := handoff(c, &LaunchRequest{Package: "p", Init: true}); !again || !strings.Contains(msg, "could not start") {
-		t.Errorf("failure = %q %v", msg, again)
+	if msg, again, err := handoff(c, &LaunchRequest{Package: "p", Init: true}); !again || msg != "" || err == nil || !strings.Contains(err.Error(), "could not start") {
+		t.Errorf("failure = %q %v %v", msg, again, err)
 	}
-	if msg, again, _ := handoff(c, &LaunchRequest{Package: "ghost", Init: true}); !again || msg == "" {
-		t.Errorf("unknown package = %q %v", msg, again)
+	if msg, again, err := handoff(c, &LaunchRequest{Package: "ghost", Init: true}); !again || msg != "" || err == nil {
+		t.Errorf("unknown package = %q %v %v", msg, again, err)
 	}
 	f := &fakeLauncher{res: launcher.Elsewhere}
 	stubLauncher(t, f)

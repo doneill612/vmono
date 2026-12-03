@@ -524,6 +524,12 @@ var runHarness = harness.Run
 // runInitHarness runs the harness that initializes a package and waits for it.
 var runInitHarness = harness.RunAndReturn
 
+// runProgram shows the app until it quits. It is a variable so tests can drive
+// Run without a terminal.
+var runProgram = func(app *App) (tea.Model, error) {
+	return tea.NewProgram(app, tea.WithAltScreen()).Run()
+}
+
 // Launch returns the launch request chosen during the session, if any.
 func (a *App) Launch() *LaunchRequest { return a.env.launch }
 
@@ -537,8 +543,11 @@ var resolveLauncher = launcher.Resolve
 // With the direct launcher and no return_to_tui (macOS and Linux) vmono is
 // replaced by the harness and the result is final. With return_to_tui
 // (always on Windows) the harness runs as a child; again is true so the
-// caller reopens the TUI when it exits, carrying message if the launch
-// itself failed. A harness's own non-zero exit is not a vmono failure.
+// caller reopens the TUI when it exits. A harness's own non-zero exit is not a
+// vmono failure.
+//
+// When again is true, the reopened TUI shows message, or err as an error when
+// the launch itself failed. When again is false, err is what vmono exits with.
 //
 // With the tmux launcher, a launch that switched the tmux client to the
 // session's own tmux session is final: the harness runs there, and quitting
@@ -558,21 +567,21 @@ func handoff(c *core.Core, req *LaunchRequest) (message string, again bool, err 
 	}
 	sess, err := c.ResolveSession(target)
 	if err != nil {
-		return err.Error(), true, nil
+		return "", true, err
 	}
 	l, err := harness.Prepare(c, sess, req.Harness, nil)
 	if err != nil {
-		return err.Error(), true, nil
+		return "", true, err
 	}
 	ln, err := resolveLauncher(c.Cfg)
 	if err != nil {
-		return err.Error(), true, nil
+		return "", true, err
 	}
 	if _, direct := ln.(launcher.Direct); !direct {
 		res, err := ln.Launch(l, launcher.Opts{Replace: !c.Cfg.ReturnToTUI})
 		switch {
 		case err != nil:
-			return err.Error(), true, nil
+			return "", true, err
 		case res == launcher.Elsewhere || !c.Cfg.ReturnToTUI:
 			return "", false, nil
 		default:
@@ -584,7 +593,7 @@ func handoff(c *core.Core, req *LaunchRequest) (message string, again bool, err 
 	}
 	var exit *harness.ExitError
 	if err := runHarness(l, false); err != nil && !errors.As(err, &exit) {
-		return err.Error(), true, nil
+		return "", true, err
 	}
 	return "", true, nil
 }
@@ -596,11 +605,11 @@ func handoff(c *core.Core, req *LaunchRequest) (message string, again bool, err 
 func initialize(c *core.Core, req *LaunchRequest) (message string, again bool, err error) {
 	p, err := c.Load(req.Package)
 	if err != nil {
-		return err.Error(), true, nil
+		return "", true, err
 	}
 	ln, err := resolveLauncher(c.Cfg)
 	if err != nil {
-		return err.Error(), true, nil
+		return "", true, err
 	}
 	res, err := pkginit.Run(c, p, pkginit.Options{
 		Harness: req.Harness, Launcher: ln, Replace: !c.Cfg.ReturnToTUI, RunDirect: runInitHarness, Err: os.Stderr,
@@ -615,9 +624,9 @@ func initialize(c *core.Core, req *LaunchRequest) (message string, again bool, e
 		return "", false, err
 	case err != nil && !errors.As(err, &exit):
 		if res.Summary != "" {
-			return err.Error() + "; " + res.Summary, true, nil
+			err = fmt.Errorf("%w; %s", err, res.Summary)
 		}
-		return err.Error(), true, nil
+		return "", true, err
 	case res.Direct:
 		if now, err := c.Load(p.Name); err == nil && len(now.M.Pending()) == 0 {
 			res.Summary += "; no commands to review"
@@ -642,7 +651,8 @@ func (a *App) openReview(pkg string) {
 // config's notices on arrival, as an error when failed, and, when the user
 // picks a harness, hands the terminal over to it (see handoff). It loops while
 // return_to_tui is on, reopening the packages view after each harness exits,
-// with the review of what an initialization suggested on top of it.
+// with the review of what an initialization suggested on top of it. A launch
+// that failed reopens it too, with the reason shown as an error.
 func Run(notice string, failed bool) error {
 	message, review := notice, ""
 	for {
@@ -659,7 +669,7 @@ func Run(notice string, failed bool) error {
 			message = strings.Join(cfg.Notices, "; ")
 		}
 		app := NewApp(c, message)
-		app.noticeEr, failed = failed, false // only the notice Run was given
+		app.noticeEr = failed
 		app.openReview(review)
 		if launcher.HasLive(cfg) {
 			app.watchAgents(launcher.TakeLive)
@@ -668,7 +678,7 @@ func Run(notice string, failed bool) error {
 		if current := buildinfo.Version(); cfg.CheckForUpdates && selfupdate.Comparable(current) {
 			app.checkUpdates(current, latestRelease)
 		}
-		final, err := tea.NewProgram(app, tea.WithAltScreen()).Run()
+		final, err := runProgram(app)
 		if err != nil {
 			return err
 		}
@@ -680,7 +690,10 @@ func Run(notice string, failed bool) error {
 		if !again {
 			return err
 		}
-		message, review = msg, ""
+		message, review, failed = msg, "", err != nil
+		if failed {
+			message = err.Error()
+		}
 		if req.Init {
 			review = req.Package
 		}
