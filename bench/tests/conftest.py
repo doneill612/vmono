@@ -24,3 +24,26 @@ def fixture_dir(tmp_path: Path) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
     return root
+
+
+@pytest.fixture
+def task_dir(tmp_path: Path, fixture_dir: Path) -> Path:
+    """A valid task, `add-timeout`, against the `shop` fixture."""
+    root = tmp_path / "tasks" / "add-timeout"
+    files = {
+        "task.toml": 'fixture = "shop"\nfamily = "cross-repo"\nsession = "request-work"\nchanges = ["api"]\n',
+        "instruction.md": "Make handle return 2. Commit your work.\n",
+        "checks/check.py": (
+            "import os, sys\nsys.path.insert(0, os.environ['REPO_API'])\nimport api\nassert api.handle() == 2\n"
+        ),
+        "solution/solve.sh": (
+            "#!/bin/bash\nset -euo pipefail\ncd \"$REPO_API\"\n"
+            "printf 'def handle():\\n    return 2\\n' > api.py\n"
+            "git checkout -q -B \"$BENCH_BRANCH\"\ngit commit -qam 'return 2'\n"
+        ),
+    }
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    return root
