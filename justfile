@@ -110,6 +110,12 @@ bench-build: bench-binary
 bench-validate: bench-build
     uv run --project bench python -m vmonobench.validate
 
+# Run a job from bench/jobs/ (smoke or pilot), which calls a model; more arguments go to harbor run
+[unix]
+[positional-arguments]
+bench-run job *args: bench-build
+    job=$1; shift; uv run --project bench harbor run -c "bench/jobs/$job.yaml" "$@"
+
 # Dry-run the release build into dist/ (needs goreleaser)
 snapshot:
     goreleaser release --snapshot --clean

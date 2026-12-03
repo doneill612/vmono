@@ -1,0 +1,17 @@
+# The pilot: Claude Code on every task in every arm. Run it from the repository
+# root with `just bench-run pilot`, after `just bench-validate` has passed. It calls a
+# model: 5 samples of 8 tasks in 3 arms is 120 trials.
+schema_version: 2
+jobs_dir: bench/build/jobs
+n_samples: 5
+n_concurrent_trials: 3
+environment:
+  type: docker
+  delete: true
+agents:
+  - import_path: vmonobench.agent:TrustedClaudeCode
+    model_name: anthropic/claude-sonnet-5-5
+datasets:
+  - path: bench/build/tasks/bare
+  - path: bench/build/tasks/handwritten
+  - path: bench/build/tasks/vmono
