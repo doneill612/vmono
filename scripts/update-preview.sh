@@ -1,7 +1,7 @@
 #!/bin/sh
-# Previews `vmono update` on macOS or Linux against a mock releases page, so its
-# output can be checked by eye without publishing a release or replacing your
-# vmono.
+# Previews `vmono update` and auto-update on macOS or Linux against a mock
+# releases page, so their output can be checked by eye without publishing a
+# release or replacing your vmono.
 #
 #   scripts/update-preview.sh [--rate RATE] [scenario...]
 #
@@ -20,12 +20,18 @@
 #   ascii      a locale that is not UTF-8
 #   plain      stderr is not a terminal, as in CI
 #   real       an update to the latest release on GitHub; needs the network
-#   all        every scenario except real
+#   auto       auto_update on: vmono updates, restarts and opens the TUI;
+#              press q to quit it
+#   auto-fail  the same with a release that fails its checksum: the TUI opens
+#              on the old version and says why
+#   auto-offline
+#              the same with no releases page to reach: the TUI just opens
+#   all        every scenario that neither opens the TUI nor needs the network
 #
 # It builds vmono from this working tree twice, as releases 0.0.1 and 9.9.9, and
-# runs a copy in a temporary folder that is removed on exit, with its own state
-# folder. The mock releases page is served by scripts/mockreleases on a local
-# port while the script runs.
+# runs a copy in a temporary folder that is removed on exit, with its own
+# config, state and packages folders. The mock releases page is served by
+# scripts/mockreleases on a local port while the script runs.
 
 set -eu
 
@@ -122,6 +128,20 @@ mock_update() {
 	VMONO_DOWNLOAD_BASE="$server/$speed/$page" "$mock/bin/vmono" update "$@"
 }
 
+# auto_update runs vmono with auto_update on against the releases page at $1,
+# which opens the TUI. It is skipped without a terminal to open it in.
+auto_update() {
+	if [ ! -t 0 ] || [ ! -t 1 ]; then
+		printf 'skipped: needs a terminal\n' >&2
+		return 0
+	fi
+	# A remembered check or failure from an earlier scenario would decide this one.
+	rm -rf "$VMONO_STATE_DIR" "$VMONO_CONFIG_DIR"
+	mkdir -p "$VMONO_CONFIG_DIR"
+	printf 'package_root = "%s"\nauto_update = true\n' "$mock/packages" >"$VMONO_CONFIG_DIR/config.toml"
+	VMONO_DOWNLOAD_BASE="$1" "$mock/bin/vmono"
+}
+
 # run_scenario runs one scenario and records a failure when vmono's exit status
 # is not the one the scenario expects.
 run_scenario() {
@@ -174,6 +194,12 @@ run_scenario() {
 		fi
 		;;
 	real) "$mock/bin/vmono" update || status=$? ;;
+	auto) auto_update "$server/$speed/rel" || status=$? ;;
+	auto-fail)
+		speed=0
+		auto_update "$server/$speed/rel-bad" || status=$?
+		;;
+	auto-offline) auto_update "http://127.0.0.1:1/releases" || status=$? ;;
 	esac
 	[ "$status" = 0 ] || status=1
 	if [ "$status" != "$expect" ]; then
@@ -198,7 +224,9 @@ main() {
 			rate="$(bytes_of "$2")"
 			shift
 			;;
-		happy | downgrade | check | current | mismatch | missing | nocolor | ascii | plain | real) scenarios="$scenarios $1" ;;
+		happy | downgrade | check | current | mismatch | missing | nocolor | ascii | plain | real | auto | auto-fail | auto-offline)
+			scenarios="$scenarios $1"
+			;;
 		all) scenarios="$scenarios happy downgrade check current mismatch missing nocolor ascii plain" ;;
 		*) die "unknown argument $1; see --help" ;;
 		esac
@@ -206,13 +234,15 @@ main() {
 	done
 
 	cd "$(dirname "$self")/.."
-	unset VMONO_DOWNLOAD_BASE NO_COLOR
+	# What a vmono session sets would point the preview at your own packages.
+	unset VMONO_DOWNLOAD_BASE NO_COLOR VMONO_PACKAGE VMONO_ROOT VMONO_PACKAGE_ROOT VMONO_SOURCE_ROOTS \
+		VMONO_LAUNCHER VMONO_AUTO_UPDATE VMONO_AUTO_UPDATED VMONO_CHECK_FOR_UPDATES
 	mock="$(mktemp -d)"
 	server_pid=""
 	trap cleanup EXIT
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
-	export VMONO_STATE_DIR="$mock/state"
+	export VMONO_STATE_DIR="$mock/state" VMONO_CONFIG_DIR="$mock/config"
 	build_mock
 	start_server
 
