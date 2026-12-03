@@ -78,10 +78,10 @@ def dockerfile(workdir: str, tools: tuple[str, ...] = (), env: dict[str, str] | 
         "    && rm -rf /var/lib/apt/lists/*",
         # The download is large and a dropped connection fails every trial waiting on the layer.
         "RUN for attempt in 1 2 3 4 5; do \\",
-        "        curl -fsSL https://downloads.claude.ai/claude-code-releases/bootstrap.sh \\",
-        f"            | bash -s -- {CLAUDE_VERSION} && break; \\",
+        "        curl -fsSL -o /tmp/claude.sh https://downloads.claude.ai/claude-code-releases/bootstrap.sh \\",
+        f"            && bash /tmp/claude.sh {CLAUDE_VERSION} && break; \\",
         "        sleep $((attempt * 5)); \\",
-        "    done && /root/.local/bin/claude --version",
+        "    done && rm -f /tmp/claude.sh && /root/.local/bin/claude --version",
         "ENV PATH=/root/.local/bin:$PATH",
         *(f"COPY --chmod=755 {tool} /usr/local/bin/{tool}" for tool in tools),
         f"COPY workspace {CONTEXT_DIR}",

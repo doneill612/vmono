@@ -47,4 +47,5 @@ def test_the_dockerfile_removes_the_setup_inputs():
 def test_the_agent_download_is_retried_and_then_checked():
     text = dockerfile("/work")
     assert "for attempt in 1 2 3 4 5" in text
-    assert "done && /root/.local/bin/claude --version" in text
+    assert "| bash" not in text, "a pipe would hide a failed fetch of the installer"
+    assert "&& /root/.local/bin/claude --version" in text
