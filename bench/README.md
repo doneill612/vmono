@@ -101,3 +101,99 @@ Harbor's Claude Code agent at a recording stand-in for the model API.
   an agent could read another arm's context file.
 - Fetching Debian packages over plain HTTP stalled under Docker Desktop. The
   images use HTTPS, and include Claude Code so that trials do not install it.
+
+## Running it
+
+You need Docker, [uv](https://docs.astral.sh/uv/), Go and `just`, on macOS or
+Linux. From the repository root:
+
+```sh
+just bench-validate        # build the tasks and check them with oracle and nop; calls no model
+export ANTHROPIC_API_KEY=...   # or CLAUDE_CODE_OAUTH_TOKEN
+just bench-run smoke       # one task once in every arm: 3 trials
+just bench-report bench/build/jobs/<job>
+just bench-run pilot       # 5 samples of every task in every arm: 120 trials
+```
+
+`bench-run` calls a model and costs money or subscription usage. Run the smoke
+job first and read its cost in the report. Arguments after the job's name go to
+`harbor run`, for example `-n 6` for more trials at once.
+
+The benchmark's own tests run on this machine, without Docker or a model:
+
+```sh
+uv run --directory bench pytest
+```
+
+## Reading a report
+
+- The 95% interval comes from resampling tasks, and then each drawn task's
+  trials in each arm, 10,000 times with a fixed seed.
+- A trial without a verdict, such as a failed image build, is left out and
+  listed under the warnings, as are tasks with too few samples and trials that
+  ran different versions.
+- The first edit is the first call of an edit tool, or a shell command that
+  looks like it writes a file (`sed -i`, a redirection, `git apply`, a write
+  from Python), outside `/tmp`. It is a heuristic: read a few trajectories
+  before leaning on the numbers.
+- `--csv FILE` writes one row per trial and `--json FILE` the report itself,
+  which holds no paths from your machine.
+
+## Layout
+
+| Path | What it holds |
+| --- | --- |
+| `fixtures/<name>/` | A repo set and the text that describes it |
+| `tasks/<id>/` | One task against a fixture |
+| `jobs/` | Harbor job configs: `smoke` and `pilot` |
+| `vmonobench/` | The generator, the arms, the agent, validation and the report |
+| `vmonobench/verifier/` | What runs inside a task's container to score it |
+| `build/` | Generated tasks, the Linux binary and run results; not committed |
+
+## The `shop` fixture
+
+A small synthetic order service: `api`, its Python client `sdk`, `docs` and a
+read-only interface contract, `spec`.
+
+| Task | Family | What it asks |
+| --- | --- | --- |
+| `order-cancel` | cross-repo | Add cancelling, as the contract defines it |
+| `list-by-customer` | cross-repo | Filter the order list by customer |
+| `list-pages` | cross-repo | Page through the order list |
+| `max-items` | context | A new setting; operators only use `SHOP_*` variables |
+| `order-total` | context | A new field; releases are built from the changelog |
+| `rename-get-order` | context | A rename; old client names must keep working |
+| `quote-field` | scope | The client and the contract disagree about a field |
+| `discount-cent` | scope | A rounding bug the contract settles |
+
+## Adding a fixture
+
+A fixture is a directory under `fixtures/`, and its name is the package's name:
+
+```
+fixture.toml            one [[repos]] per repo: name, mode (active or reference), role,
+                        and either path (plain files) or git with rev (a full commit hash)
+package/purpose.md      handed to vmono
+package/context.md      handed to vmono (optional)
+package/notes.md        one note per "- " line (optional)
+handwritten/AGENTS.md   the hand-rolled arm's context file; {branch} is the task's session
+```
+
+A `git` repo is fetched at `rev`, with no history after it. Write the
+hand-written file yourself, with the same facts as the package text.
+
+## Adding a task
+
+A task is a directory under `tasks/`:
+
+```
+task.toml            fixture, family (cross-repo, context or scope), session (the branch;
+                     it must not hint at the answer) and changes (repos a solution commits to)
+instruction.md       given unchanged to every arm; it may not mention vmono or _ref
+checks/check.py      exits non-zero unless the task is done; helpers are in checklib
+solution/solve.sh    a reference solution, committing on $BENCH_BRANCH
+```
+
+The check and the solution find the repos through `REPO_<NAME>` variables. The
+tests solve every task and leave it alone; `just bench-validate` does the same
+in containers, in every arm. Both must pass before a task is used.
