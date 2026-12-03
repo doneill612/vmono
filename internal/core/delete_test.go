@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -149,5 +150,84 @@ func TestDetachedCommitsStillStopARemoval(t *testing.T) {
 	testutil.Git(t, wt, "branch", "saved")
 	if _, err := c.DeleteSession(s, DeleteOptions{}); err != nil {
 		t.Errorf("on a branch it is safe: %v", err)
+	}
+}
+
+// TestLeftoverMemberDirNeedsForce covers a removal that stopped partway: git no
+// longer has the worktree, but something wrote files back into its directory.
+// The session's own repo ignores that directory, so it must not be taken for a
+// clean worktree, and only a forced removal may delete it.
+func TestLeftoverMemberDirNeedsForce(t *testing.T) {
+	c, env := newCore(t)
+	a, b := env.NewSource(t, "alpha"), env.NewSource(t, "beta")
+	p, s := newWork(t, c, request("left", []string{a}, []string{b}))
+	dir := filepath.Join(s.Dir, "alpha")
+	ref := filepath.Join(s.Dir, "_ref", "beta")
+	testutil.Git(t, a, "worktree", "remove", dir)
+	testutil.Git(t, b, "worktree", "remove", ref)
+	testutil.WriteFile(t, filepath.Join(dir, "cache", "data"), "x")
+
+	if m := fate(t, c, s, "alpha"); !m.Unsafe() || m.Error != notWorktree {
+		t.Errorf("alpha = %+v", m)
+	}
+	if m := fate(t, c, s, "beta"); m.Unsafe() || !m.Missing {
+		t.Errorf("beta = %+v", m)
+	}
+	var re *RefusedError
+	if _, err := c.DeleteSession(s, DeleteOptions{}); !errors.As(err, &re) || len(re.Unsafe) != 1 {
+		t.Fatalf("want a refusal naming alpha, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "cache", "data")); err != nil {
+		t.Fatalf("a refused delete must leave the directory: %v", err)
+	}
+	if _, err := c.DeleteSession(s, DeleteOptions{Force: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(s.Dir); !os.IsNotExist(err) {
+		t.Errorf("session dir should be gone: %v", err)
+	}
+	if _, err := c.ResolveSession(p.Name + "/" + s.Name); !errors.Is(err, ErrNotFound) {
+		t.Errorf("resolving the removed session = %v", err)
+	}
+}
+
+// TestRemovingAMemberWithALeftoverDir covers taking such a member out of the
+// package, which goes through the same check and removal as a delete.
+func TestRemovingAMemberWithALeftoverDir(t *testing.T) {
+	c, env := newCore(t)
+	a, b := env.NewSource(t, "alpha"), env.NewSource(t, "beta")
+	p, s := newWork(t, c, request("member", []string{a, b}, nil))
+	dir := filepath.Join(s.Dir, "alpha")
+	testutil.Git(t, a, "worktree", "remove", dir)
+	testutil.WriteFile(t, filepath.Join(dir, "data"), "x")
+
+	if _, err := c.RemoveMember(p, "alpha", RemoveOptions{}); !errors.Is(err, ErrRefused) {
+		t.Fatalf("want a refusal, got %v", err)
+	}
+	if _, err := c.RemoveMember(p, "alpha", RemoveOptions{Force: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("leftover dir should be gone: %v", err)
+	}
+}
+
+// TestRemovingASessionWhoseSourceIsGone covers a worktree git can no longer
+// answer for: it is refused, and a forced removal deletes it.
+func TestRemovingASessionWhoseSourceIsGone(t *testing.T) {
+	c, env := newCore(t)
+	a := env.NewSource(t, "alpha")
+	_, s := newWork(t, c, request("gone", []string{a}, nil))
+	if err := os.Rename(a, a+"-moved"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.DeleteSession(s, DeleteOptions{}); !errors.Is(err, ErrRefused) {
+		t.Fatalf("want a refusal, got %v", err)
+	}
+	if _, err := c.DeleteSession(s, DeleteOptions{Force: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(s.Dir); !os.IsNotExist(err) {
+		t.Errorf("session dir should be gone: %v", err)
 	}
 }

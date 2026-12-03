@@ -36,6 +36,10 @@ type MemberSafety struct {
 	Reason string `json:"reason,omitempty"`
 }
 
+// notWorktree words what is wrong with a member directory that exists but is
+// not a worktree of the member's source.
+const notWorktree = "not a worktree of its source"
+
 // What removing a member does with its branch.
 const (
 	// BranchEmpty: vmono made it, nothing was committed to it, and it is on no
@@ -102,16 +106,30 @@ func (e *RefusedError) Is(target error) bool { return target == ErrRefused }
 // are on no branch, as those made on a detached HEAD are. Commits on a branch
 // stay in the source repo when the worktree goes. It also says what becomes of
 // each member's branch. Members whose directory is already gone are safe.
+//
+// A directory that is not a worktree of the member's source, such as what an
+// interrupted removal leaves behind, is reported as one that cannot be
+// inspected, and so as unsafe. Git would answer for it from whatever repo
+// encloses it, usually the session's own, which ignores it and calls it clean.
 func (c *Core) Safety(s *Session, members []manifest.Member) []MemberSafety {
 	out := make([]MemberSafety, 0, len(members))
 	for _, mem := range members {
 		ms := MemberSafety{Session: s.Name, Name: mem.Name, Mode: mem.Mode}
-		if src, err := paths.Abs(mem.Source); err == nil {
-			ms.Branch, ms.Fate, ms.Reason = branchFate(s, mem, src)
+		src, err := paths.Abs(mem.Source)
+		if err != nil {
+			ms.Error = err.Error()
+			out = append(out, ms)
+			continue
 		}
+		ms.Branch, ms.Fate, ms.Reason = branchFate(s, mem, src)
 		dir := s.MemberDir(mem)
-		if _, err := os.Stat(dir); err != nil {
+		switch worktreeOf(src, dir) {
+		case wtMissing:
 			ms.Missing = true
+			out = append(out, ms)
+			continue
+		case wtForeign:
+			ms.Error = notWorktree
 			out = append(out, ms)
 			continue
 		}
@@ -228,7 +246,7 @@ func unsafeOf(all []MemberSafety) []MemberSafety {
 // DeleteOptions tunes Delete and DeleteSession.
 type DeleteOptions struct {
 	// Force deletes even when members have dirty files, untracked files or
-	// commits on no branch.
+	// commits on no branch, or a directory that cannot be inspected.
 	Force bool
 	// DeleteBranches deletes the members' branches whose work has been merged.
 	// Others are always kept, even with Force, but for the ones vmono made that
@@ -411,6 +429,10 @@ func (c *Core) Delete(p *Package, opts DeleteOptions) (DeleteResult, error) {
 // forced), prune the source, and delete its branch when branchFate and opts
 // allow it. Outcomes for branches are recorded into res. Safety checks are the
 // caller's job.
+//
+// Git refuses to remove a directory that is not a worktree of the source, so
+// one is deleted outright, and only when forced, since nothing can tell what it
+// holds.
 func (c *Core) removeMemberSteps(s *Session, mem manifest.Member, opts DeleteOptions, res *DeleteResult) ([]apply.Step, error) {
 	src, err := paths.Abs(mem.Source)
 	if err != nil {
@@ -418,8 +440,17 @@ func (c *Core) removeMemberSteps(s *Session, mem manifest.Member, opts DeleteOpt
 	}
 	dir := s.MemberDir(mem)
 	steps := append(c.memberHookSteps(s, mem, src, "teardown", mem.Teardown), apply.Step{Member: mem.Name, Name: "worktree remove", Run: func(warn func(string)) error {
-		if _, err := os.Stat(dir); err == nil {
+		switch worktreeOf(src, dir) {
+		case wtOK:
 			if err := gitx.WorktreeRemove(src, dir, opts.Force); err != nil {
+				return err
+			}
+		case wtForeign:
+			if !opts.Force {
+				return fmt.Errorf("%s is %s (use --force to delete it)", dir, notWorktree)
+			}
+			warn("deleting " + dir + ", which is " + notWorktree)
+			if err := os.RemoveAll(dir); err != nil {
 				return err
 			}
 		}
