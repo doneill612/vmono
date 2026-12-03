@@ -197,13 +197,13 @@ func TestHandoffTargetsASessionAndExplainsAmbiguity(t *testing.T) {
 		t.Fatalf("launch into a named session: %q %v %v %+v", msg, again, err, got)
 	}
 	got = nil
-	msg, again, _ = handoff(c, &LaunchRequest{Package: "p"})
-	if !again || got != nil || !strings.Contains(msg, "p/NAME") || !strings.Contains(msg, "other, work") {
-		t.Errorf("a bare package with two sessions should explain itself: %q again=%v", msg, again)
+	_, again, err = handoff(c, &LaunchRequest{Package: "p"})
+	if !again || got != nil || err == nil || !strings.Contains(err.Error(), "p/NAME") || !strings.Contains(err.Error(), "other, work") {
+		t.Errorf("a bare package with two sessions should explain itself: %v again=%v", err, again)
 	}
-	msg, again, _ = handoff(c, &LaunchRequest{Package: "p", Session: "ghost"})
-	if !again || got != nil || msg == "" {
-		t.Errorf("unknown session: %q again=%v", msg, again)
+	_, again, err = handoff(c, &LaunchRequest{Package: "p", Session: "ghost"})
+	if !again || got != nil || err == nil {
+		t.Errorf("unknown session: %v again=%v", err, again)
 	}
 }
 
