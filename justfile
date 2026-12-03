@@ -103,6 +103,11 @@ snapshot:
 install-preview *args:
     sh scripts/install-preview.sh {{args}}
 
+# Preview `vmono update` against a mock releases page; arguments name scenarios (--help lists them)
+[unix]
+update-preview *args:
+    sh scripts/update-preview.sh {{args}}
+
 # Remove build output
 [unix]
 clean:
