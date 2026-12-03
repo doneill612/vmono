@@ -8,12 +8,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// colAccent is the amber the TUI uses for labels and headings on dark
-// backgrounds (colAccent in internal/tui/theme.go), so the CLI and TUI share
-// one accent color. It is a fixed color rather than an AdaptiveColor on
-// purpose: adaptive colors make the terminal answer a background-color query,
-// and a one-shot command like --version should never wait on that.
-var colAccent = lipgloss.Color("#FFAF00")
+// colAccent is the cyan of the CLI's output, the 256-color value closest to the
+// TUI's accent (colAccent in internal/tui/theme.go) that the install scripts
+// use too. It is a fixed color rather than an AdaptiveColor on purpose:
+// adaptive colors make the terminal answer a background-color query, and a
+// one-shot command like --version should never wait on that.
+var colAccent = lipgloss.Color("38")
 
 // accent renders s in the accent color, bold, for the terminal behind w.
 // The renderer inspects w itself: when w is not a terminal, or NO_COLOR is

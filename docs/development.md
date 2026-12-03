@@ -22,6 +22,8 @@ just vet            # go vet only
 just plugin-check   # type-check and test the OpenCode plugin (needs Node 24 or newer)
 just install        # build, then install the binary (see Installation)
 just uninstall      # remove the installed binary
+just install-preview  # see the install script run against a mock release (macOS and Linux)
+just update-preview   # the same for vmono update
 just clean          # remove bin/ and dist/
 just snapshot       # dry-run the release build (needs GoReleaser)
 ```

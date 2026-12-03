@@ -98,6 +98,16 @@ plugin-check:
 snapshot:
     goreleaser release --snapshot --clean
 
+# Preview install.sh against a mock release; arguments name scenarios (--help lists them)
+[unix]
+install-preview *args:
+    sh scripts/install-preview.sh {{args}}
+
+# Preview `vmono update` against a mock releases page; arguments name scenarios (--help lists them)
+[unix]
+update-preview *args:
+    sh scripts/update-preview.sh {{args}}
+
 # Remove build output
 [unix]
 clean:
