@@ -57,14 +57,12 @@ func TestInstall(t *testing.T) {
 	for _, goos := range []string{"linux", "windows"} {
 		t.Run(goos, func(t *testing.T) {
 			u := installer(t, base, goos)
-			var steps []string
-			if err := u.Install(context.Background(), "0.4.0", func(s string) { steps = append(steps, s) }); err != nil {
+			var reports []Progress
+			if err := u.Install(context.Background(), "0.4.0", func(p Progress) { reports = append(reports, p) }); err != nil {
 				t.Fatal(err)
 			}
 			wantExe(t, u, string(selfupdatetest.Binary("v0.4.0")))
-			if len(steps) != 3 || !slices.Contains(steps, "verifying checksum") {
-				t.Errorf("steps = %q", steps)
-			}
+			checkProgress(t, reports)
 			info, err := os.Stat(u.Exe)
 			if err != nil {
 				t.Fatal(err)
@@ -73,6 +71,40 @@ func TestInstall(t *testing.T) {
 				t.Errorf("mode = %v", info.Mode())
 			}
 		})
+	}
+}
+
+// checkProgress checks what a successful Install reports: each stage starting
+// and finishing in order, the whole archive counted against its announced size,
+// and the checksum once verified.
+func checkProgress(t *testing.T, reports []Progress) {
+	t.Helper()
+	var stages []string
+	var downloaded, verified Progress
+	for _, p := range reports {
+		mark := string(p.Stage)
+		if p.Done {
+			mark += " done"
+		}
+		if len(stages) == 0 || stages[len(stages)-1] != mark {
+			stages = append(stages, mark)
+		}
+		switch mark {
+		case "download done":
+			downloaded = p
+		case "verify done":
+			verified = p
+		}
+	}
+	want := []string{"download", "download done", "verify", "verify done", "install", "install done"}
+	if !slices.Equal(stages, want) {
+		t.Errorf("stages = %q, want %q", stages, want)
+	}
+	if downloaded.Received == 0 || downloaded.Received != downloaded.Total {
+		t.Errorf("downloaded %d of %d bytes", downloaded.Received, downloaded.Total)
+	}
+	if len(verified.Checksum) != 64 {
+		t.Errorf("checksum = %q", verified.Checksum)
 	}
 }
 

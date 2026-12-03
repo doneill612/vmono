@@ -27,15 +27,16 @@ const maxSize = 200 << 20
 // verifyTimeout bounds the trial run of a downloaded binary.
 const verifyTimeout = 30 * time.Second
 
-// Install replaces Exe with the binary from the release tagged tag, calling
-// progress, when it is not nil, as each step starts.
+// Install replaces Exe with the binary from the release tagged tag, telling
+// report, when it is not nil, how far it has got. report is called on the
+// goroutine running Install.
 //
 // The archive must match the release's checksums.txt and the binary in it must
 // pass Verify. It is unpacked next to Exe, so that the final step is a rename
 // within one directory, and Exe is left as it was when any step fails.
-func (u *Updater) Install(ctx context.Context, tag string, progress func(string)) error {
-	if progress == nil {
-		progress = func(string) {}
+func (u *Updater) Install(ctx context.Context, tag string, report func(Progress)) error {
+	if report == nil {
+		report = func(Progress) {}
 	}
 	if !Comparable(tag) {
 		return fmt.Errorf("%q is not a version, such as v0.2.0", tag)
@@ -72,26 +73,35 @@ func (u *Updater) Install(ctx context.Context, tag string, progress func(string)
 		_ = os.Remove(download.Name())
 	}()
 
-	progress(fmt.Sprintf("downloading %s (%s)", archive, tag))
+	downloading := Progress{Stage: StageDownload, Archive: archive}
+	report(downloading)
 	sum := sha256.New()
-	if err := u.fetch(ctx, u.assetURL(tag, archive), io.MultiWriter(download, sum)); err != nil {
+	received := func(n, total int64) {
+		downloading.Received, downloading.Total = n, total
+		report(downloading)
+	}
+	if err := u.fetch(ctx, u.assetURL(tag, archive), io.MultiWriter(download, sum), received); err != nil {
 		return err
 	}
 	var checksums strings.Builder
-	if err := u.fetch(ctx, u.assetURL(tag, "checksums.txt"), &checksums); err != nil {
+	if err := u.fetch(ctx, u.assetURL(tag, "checksums.txt"), &checksums, nil); err != nil {
 		return err
 	}
+	downloading.Done = true
+	report(downloading)
 
-	progress("verifying checksum")
+	report(Progress{Stage: StageVerify, Archive: archive})
 	want := checksumFor(checksums.String(), archive)
 	if want == "" {
 		return fmt.Errorf("%s is not listed in checksums.txt", archive)
 	}
-	if got := hex.EncodeToString(sum.Sum(nil)); !strings.EqualFold(got, want) {
+	got := hex.EncodeToString(sum.Sum(nil))
+	if !strings.EqualFold(got, want) {
 		return fmt.Errorf("checksum mismatch for %s (expected %s, got %s)", archive, want, got)
 	}
+	report(Progress{Stage: StageVerify, Done: true, Archive: archive, Checksum: got})
 
-	progress("installing to " + filepath.Dir(u.Exe))
+	report(Progress{Stage: StageInstall, Archive: archive})
 	if extension == ".zip" {
 		err = extractZip(next, download, binary)
 	} else {
@@ -115,6 +125,7 @@ func (u *Updater) Install(ctx context.Context, tag string, progress func(string)
 	if err := replace(next.Name(), u.Exe); err != nil {
 		return u.writeError(err)
 	}
+	report(Progress{Stage: StageInstall, Done: true, Archive: archive})
 	return nil
 }
 
@@ -132,8 +143,10 @@ func (u *Updater) writeError(err error) error {
 		filepath.Dir(u.Exe), elevate, err)
 }
 
-// fetch downloads target into w, refusing more than maxSize bytes.
-func (u *Updater) fetch(ctx context.Context, target string, w io.Writer) error {
+// fetch downloads target into w, refusing more than maxSize bytes. received,
+// when it is not nil, is told the bytes read so far and the size the server
+// announced, or 0, once the response arrives and as its body does.
+func (u *Updater) fetch(ctx context.Context, target string, w io.Writer, received func(n, total int64)) error {
 	resp, err := u.do(ctx, u.Client, http.MethodGet, target)
 	if err != nil {
 		return err
@@ -141,6 +154,11 @@ func (u *Updater) fetch(ctx context.Context, target string, w io.Writer) error {
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("download %s: %s", target, resp.Status)
+	}
+	if received != nil {
+		total := max(resp.ContentLength, 0)
+		received(0, total)
+		w = io.MultiWriter(w, &byteCounter{total: total, report: received})
 	}
 	if err := copyBounded(w, resp.Body); err != nil {
 		return fmt.Errorf("download %s: %w", target, err)

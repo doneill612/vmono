@@ -100,8 +100,12 @@ To bring a session's branches up to date, see ` + "`vmono session update`" + `.`
 			}
 
 			errOut := cmd.ErrOrStderr()
-			err = u.Install(ctx, status.Target, func(step string) {
-				fprintf(errOut, "%s %s\n", accent(errOut, "==>"), step)
+			var stage selfupdate.Stage
+			err = u.Install(ctx, status.Target, func(p selfupdate.Progress) {
+				if p.Stage != stage {
+					stage = p.Stage
+					fprintf(errOut, "%s %s %s\n", accent(errOut, "==>"), p.Stage, p.Archive)
+				}
 			})
 			if err != nil {
 				return fmt.Errorf("update to %s: %w", status.Target, err)
