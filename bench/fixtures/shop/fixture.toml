@@ -1,0 +1,23 @@
+[[repos]]
+name = "api"
+mode = "active"
+role = "The order service."
+path = "repos/api"
+
+[[repos]]
+name = "sdk"
+mode = "active"
+role = "The Python client that integrators use."
+path = "repos/sdk"
+
+[[repos]]
+name = "docs"
+mode = "active"
+role = "The documentation integrators read."
+path = "repos/docs"
+
+[[repos]]
+name = "spec"
+mode = "reference"
+role = "The interface contract, owned by the platform team."
+path = "repos/spec"
