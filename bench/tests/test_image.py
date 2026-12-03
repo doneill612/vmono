@@ -42,3 +42,9 @@ def test_the_dockerfile_removes_the_setup_inputs():
     assert f"RUN bash {CONTEXT_DIR}/setup.sh && rm -rf {CONTEXT_DIR}" in text
     assert "COPY --chmod=755 tool /usr/local/bin/tool" in text
     assert text.endswith('ENV A="b"\nWORKDIR /work\n')
+
+
+def test_the_agent_download_is_retried_and_then_checked():
+    text = dockerfile("/work")
+    assert "for attempt in 1 2 3 4 5" in text
+    assert "done && /root/.local/bin/claude --version" in text
