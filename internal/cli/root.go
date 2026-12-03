@@ -12,8 +12,9 @@ import (
 )
 
 // NewRoot builds the root Cobra command with every subcommand attached.
-// runTUI is invoked when vmono is run with no arguments.
-func NewRoot(runTUI func() error) *cobra.Command {
+// runTUI is invoked when vmono is run with no arguments, with a notice for it to
+// show on opening, after any automatic update.
+func NewRoot(runTUI func(notice string) error) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "vmono",
 		Short: "Manage packages of repos, and the sessions that work on them",
@@ -31,7 +32,11 @@ learn what the terms in these commands mean.
 			if runTUI == nil {
 				return cmd.Help()
 			}
-			return runTUI()
+			notice, err := autoUpdate(cmd.Context(), cmd.ErrOrStderr())
+			if err != nil {
+				return err
+			}
+			return runTUI(notice)
 		},
 	}
 	root.PersistentFlags().BoolVar(&noHooks, "no-hooks", false, "skip setup, teardown and the hooks in config.toml")

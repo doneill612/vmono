@@ -638,12 +638,13 @@ func (a *App) openReview(pkg string) {
 	}
 }
 
-// Run opens the TUI and, when the user picks a harness, hands the terminal
+// Run opens the TUI, showing notice, when there is one, in place of the config's
+// notices on arrival, and, when the user picks a harness, hands the terminal
 // over to it (see handoff). It loops while return_to_tui is on, reopening
 // the packages view after each harness exits, with the review of what an
 // initialization suggested on top of it.
-func Run() error {
-	message, review := "", ""
+func Run(notice string) error {
+	message, review := notice, ""
 	for {
 		cfg, err := config.Load()
 		if err != nil {

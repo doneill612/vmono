@@ -2,18 +2,10 @@ package tui
 
 import (
 	"context"
-	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/doneill612/vmono/internal/selfupdate"
-)
-
-const (
-	// updateTimeout bounds the check for a newer vmono.
-	updateTimeout = 5 * time.Second
-	// updateMaxAge is how long an answer is reused before asking again.
-	updateMaxAge = 24 * time.Hour
 )
 
 // updateMsg delivers the latest release, or why it could not be found out.
@@ -36,7 +28,7 @@ type updateCheck struct {
 
 // latestRelease asks for the latest release, from the cache when it is recent.
 func latestRelease(ctx context.Context) (string, error) {
-	return selfupdate.New().Cached(ctx, updateMaxAge)
+	return selfupdate.New().Cached(ctx, selfupdate.CheckEvery)
 }
 
 // checkUpdates turns on the top bar's update notice, comparing the releases
@@ -54,7 +46,7 @@ func (a *App) lookForUpdate() tea.Cmd {
 		return nil
 	}
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), updateTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), selfupdate.CheckTimeout)
 		defer cancel()
 		latest, err := source(ctx)
 		return updateMsg{latest, err}

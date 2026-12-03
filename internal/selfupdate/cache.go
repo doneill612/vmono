@@ -51,34 +51,41 @@ func (u *Updater) Cached(ctx context.Context, maxAge time.Duration) (string, err
 
 // recall reads the cache, reporting false when it holds nothing usable for
 // Base.
-func (u *Updater) recall() (cached, bool) {
+func (u *Updater) recall() (cached, bool) { return u.read(u.CacheFile) }
+
+// read reads a record of a release from file, reporting false when there is no
+// file or it holds nothing usable for Base.
+func (u *Updater) read(file string) (cached, bool) {
 	var c cached
-	if u.CacheFile == "" {
+	if file == "" {
 		return c, false
 	}
-	data, err := os.ReadFile(u.CacheFile)
+	data, err := os.ReadFile(file)
 	if err != nil || json.Unmarshal(data, &c) != nil {
 		return c, false
 	}
 	return c, c.Base == u.Base && Comparable(c.Latest)
 }
 
-// remember records tag as the latest release as of now. The cache only saves
-// requests, so failing to write it is not an error. The file is replaced by a
-// rename, so a reader never sees part of it.
-func (u *Updater) remember(tag string) {
-	if u.CacheFile == "" {
+// remember records tag as the latest release as of now.
+func (u *Updater) remember(tag string) { u.write(u.CacheFile, tag) }
+
+// write records tag in file as of now. The records only save requests, so
+// failing to write one is not an error. The file is replaced by a rename, so a
+// reader never sees part of it.
+func (u *Updater) write(file, tag string) {
+	if file == "" {
 		return
 	}
 	data, err := json.Marshal(cached{CheckedAt: time.Now().UTC(), Base: u.Base, Latest: tag})
 	if err != nil {
 		return
 	}
-	dir := filepath.Dir(u.CacheFile)
+	dir := filepath.Dir(file)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return
 	}
-	tmp, err := os.CreateTemp(dir, cacheName+".*")
+	tmp, err := os.CreateTemp(dir, filepath.Base(file)+".*")
 	if err != nil {
 		return
 	}
@@ -86,6 +93,6 @@ func (u *Updater) remember(tag string) {
 	_, werr := tmp.Write(data)
 	cerr := tmp.Close()
 	if werr == nil && cerr == nil {
-		_ = os.Rename(tmp.Name(), u.CacheFile)
+		_ = os.Rename(tmp.Name(), file)
 	}
 }
