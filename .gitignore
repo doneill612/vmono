@@ -46,3 +46,9 @@ go.work.sum
 
 # JavaScript dependencies of integrations/opencode
 node_modules/
+
+# vmono-bench (bench/): environment, generated tasks and run results
+.venv/
+__pycache__/
+/bench/build/
+/jobs/
