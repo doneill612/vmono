@@ -100,6 +100,11 @@ bench-binary:
     CGO_ENABLED=0 GOOS=linux GOARCH={{ if arch() == "aarch64" { "arm64" } else { "amd64" } }} \
         go build -trimpath -ldflags "{{ldflags}}" -o bench/build/vmono {{pkg}}
 
+# Generate the benchmark's Harbor tasks into bench/build/ (needs uv)
+[unix]
+bench-build: bench-binary
+    uv run --project bench python -m vmonobench.build
+
 # Dry-run the release build into dist/ (needs goreleaser)
 snapshot:
     goreleaser release --snapshot --clean
