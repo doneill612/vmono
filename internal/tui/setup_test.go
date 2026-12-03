@@ -39,3 +39,30 @@ func TestSettingsEditHooks(t *testing.T) {
 		t.Error("saved hooks should apply without a restart")
 	}
 }
+
+// TestSettingsAutoUpdate checks the auto-update switch: off to begin with,
+// switched with space, saved with the rest, and warning when this build would
+// be left alone.
+func TestSettingsAutoUpdate(t *testing.T) {
+	env := testutil.NewEnv(t)
+	d := newDriver(t, env, "")
+	d.key("c")
+	d.has("Updates", "auto-update", "off")
+	d.lacks("not a release build")
+	d.key("up", "space") // the switch is last, so up from the first field
+	d.has("not a release build")
+	d.key("ctrl+o", "enter") // ctrl+o is for hooks, and does nothing here
+	d.has("config saved")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.AutoUpdate || !d.app.env.core.Cfg.AutoUpdate {
+		t.Errorf("auto_update = %v saved, %v in use", cfg.AutoUpdate, d.app.env.core.Cfg.AutoUpdate)
+	}
+
+	d.key("c", "up", "space", "esc") // cancelling keeps what was saved
+	if cfg, err = config.Load(); err != nil || !cfg.AutoUpdate {
+		t.Errorf("after cancelling: auto_update = %v, %v", cfg.AutoUpdate, err)
+	}
+}

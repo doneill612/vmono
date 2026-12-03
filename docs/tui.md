@@ -42,7 +42,7 @@ None of which you have to use.
 | `s` / `f` | Sync every session / fetch every member's source |
 | `ctrl+d` | Delete the package and all its sessions (asks first; typed confirmation if work would be lost in any of them) |
 | `y` | Copy the package path |
-| `c` | Edit the config (package root, source roots, hooks) |
+| `c` | Edit the config (package root, source roots, hooks, [auto-update](installation.md#auto-update)) |
 
 | Key (sessions) | Does |
 | --- | --- |

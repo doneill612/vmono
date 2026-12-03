@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/doneill612/vmono/internal/buildinfo"
 	"github.com/doneill612/vmono/internal/config"
 	"github.com/doneill612/vmono/internal/harness"
 	"github.com/doneill612/vmono/internal/paths"
@@ -18,7 +19,8 @@ import (
 // source root when that directory exists, asks for the package root, and
 // reports which known harnesses are installed. When reopened from Home
 // (reconfig) it starts from the saved config instead, keeps the configured
-// default harness, adds a field for each global hook, and esc returns to Home rather than quitting.
+// default harness, adds a field for each global hook and a switch for
+// auto-update, and esc returns to Home rather than quitting.
 type setupModel struct {
 	e         *env
 	reconfig  bool
@@ -31,6 +33,9 @@ type setupModel struct {
 	// hooks are the global hook fields, in config.HookNames order; none on
 	// first run. They take focus after the two paths.
 	hooks []hookField
+	// auto is the auto-update switch, offered when reconfiguring. It takes
+	// focus after the hooks.
+	auto bool
 	// cands are the directories tab completion found for the focused field.
 	cands []string
 }
@@ -77,19 +82,37 @@ func (f hookField) hook() (config.Hook, bool) {
 	return h, h.Command != ""
 }
 
-// fields is the number of inputs.
-func (m *setupModel) fields() int { return 2 + len(m.hooks) }
-
-// input returns the input at index i.
-func (m *setupModel) input(i int) *textinput.Model {
-	switch i {
-	case 0:
-		return &m.src
-	case 1:
-		return &m.pkg
+// fields is the number of things that take focus.
+func (m *setupModel) fields() int {
+	n := 2 + len(m.hooks)
+	if m.reconfig {
+		n++ // the auto-update switch
 	}
-	return &m.hooks[i-2].in
+	return n
 }
+
+// onSwitch reports that the auto-update switch has focus.
+func (m *setupModel) onSwitch() bool { return m.reconfig && m.focus == 2+len(m.hooks) }
+
+// onHook reports that a hook's field has focus.
+func (m *setupModel) onHook() bool { return m.focus >= 2 && m.focus < 2+len(m.hooks) }
+
+// input returns the input at index i, or nil for the switch.
+func (m *setupModel) input(i int) *textinput.Model {
+	switch {
+	case i == 0:
+		return &m.src
+	case i == 1:
+		return &m.pkg
+	case i < 2+len(m.hooks):
+		return &m.hooks[i-2].in
+	}
+	return nil
+}
+
+// buildMethod reports how this vmono was built. It is a variable so tests can
+// stand in a release.
+var buildMethod = buildinfo.Method
 
 // harnessOrder is the preference order when picking a default harness.
 var harnessOrder = []string{"claude", "opencode", "codex", "pi"}
@@ -112,6 +135,7 @@ func buildSetup(e *env, reconfig bool) *setupModel {
 	m.src.CharLimit = 512
 	if reconfig {
 		m.hooks = newHookFields(e.core.Cfg.Hooks)
+		m.auto = e.core.Cfg.AutoUpdate
 		m.src.SetValue(strings.Join(e.core.Cfg.SourceRoots, string(filepath.ListSeparator)))
 	} else if home, err := os.UserHomeDir(); err == nil {
 		if st, err := os.Stat(filepath.Join(home, "source")); err == nil && st.IsDir() {
@@ -143,7 +167,7 @@ func buildSetup(e *env, reconfig bool) *setupModel {
 	return m
 }
 
-// capturing implements capturing: both inputs take every key.
+// capturing implements capturing: the screen takes every key.
 func (m *setupModel) capturing() bool { return true }
 
 // Init implements screen.
@@ -168,7 +192,7 @@ func (m *setupModel) Hints() []hint {
 	}
 	hs := []hint{{"tab", "Complete path"}, {"↑/↓", "Switch field"}, {"enter", "Continue / save"}, {"esc", esc}}
 	if m.reconfig {
-		hs = append(hs, hint{"ctrl+o", "Hook: warn/abort on failure"})
+		hs = append(hs, hint{"ctrl+o", "Hook: warn/abort on failure"}, hint{"space", "Switch auto-update"})
 	}
 	return hs
 }
@@ -190,8 +214,13 @@ func (m *setupModel) Update(msg tea.Msg) (screen, tea.Cmd) {
 			m.setFocus(m.focus + 1)
 			m.cands = nil
 			return m, nil
+		case " ", "left", "right":
+			if m.onSwitch() {
+				m.auto = !m.auto
+				return m, nil
+			}
 		case "ctrl+o":
-			if m.focus >= 2 {
+			if m.onHook() {
 				m.hooks[m.focus-2].abort = !m.hooks[m.focus-2].abort
 			}
 			return m, nil
@@ -214,8 +243,9 @@ func (m *setupModel) Update(msg tea.Msg) (screen, tea.Cmd) {
 		m.cands = nil
 	}
 	var cmd tea.Cmd
-	in := m.input(m.focus)
-	*in, cmd = in.Update(msg)
+	if in := m.input(m.focus); in != nil {
+		*in, cmd = in.Update(msg)
+	}
 	return m, cmd
 }
 
@@ -240,11 +270,15 @@ func (m *setupModel) complete() {
 	m.cands = cands
 }
 
-// setFocus moves focus to input i, wrapping around at either end.
+// setFocus moves focus to field i, wrapping around at either end.
 func (m *setupModel) setFocus(i int) {
-	m.input(m.focus).Blur()
+	if in := m.input(m.focus); in != nil {
+		in.Blur()
+	}
 	m.focus = (i + m.fields()) % m.fields()
-	m.input(m.focus).Focus()
+	if in := m.input(m.focus); in != nil {
+		in.Focus()
+	}
 }
 
 // save writes the config and continues to Home.
@@ -270,6 +304,7 @@ func (m *setupModel) save() (screen, tea.Cmd) {
 		cfg.DefaultHarness = m.def
 	}
 	if m.reconfig {
+		cfg.AutoUpdate = m.auto
 		cfg.Hooks = map[string]config.Hook{}
 		for _, f := range m.hooks {
 			if h, ok := f.hook(); ok {
@@ -298,6 +333,30 @@ func (m *setupModel) writeCands(b *strings.Builder) {
 			return
 		}
 		b.WriteString("  " + styleCyan.Render("› "+c) + "\n")
+	}
+}
+
+// writeSwitch writes the auto-update switch to b, with whatever would keep it
+// from having its effect.
+func (m *setupModel) writeSwitch(b *strings.Builder) {
+	b.WriteString("\n " + styleLabel.Render("Updates") + styleDim.Render("  space switches") + "\n")
+	name := fmt.Sprintf("%-12s", "auto-update")
+	if m.onSwitch() {
+		name = styleSelected.Render(name)
+	}
+	value := styleDim.Render("off  ")
+	if m.auto {
+		value = styleOK.Render("on   ")
+	}
+	b.WriteString("   " + name + " " + value + "  " + styleDim.Render("install a newer release as vmono starts") + "\n")
+	if !m.auto {
+		return
+	}
+	if !m.e.core.Cfg.CheckForUpdates {
+		b.WriteString("   " + styleWarn.Render("check_for_updates is off, so nothing is installed until it is on") + "\n")
+	}
+	if buildMethod() != buildinfo.MethodRelease {
+		b.WriteString("   " + styleWarn.Render("this vmono is not a release build, which auto-update leaves alone") + "\n")
 	}
 }
 
@@ -353,6 +412,9 @@ func (m *setupModel) View(w, h int) string {
 			name = styleSelected.Render(name)
 		}
 		b.WriteString("   " + name + " " + mode + "  " + f.in.View() + "\n")
+	}
+	if m.reconfig {
+		m.writeSwitch(&b)
 	}
 	if m.err != "" {
 		b.WriteString("\n " + styleErr.Render(m.err) + "\n")
