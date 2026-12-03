@@ -61,6 +61,10 @@ type Config struct {
 	// CheckForUpdates lets the TUI ask whether a newer vmono has been
 	// released. `vmono update` asks whatever it says.
 	CheckForUpdates bool `toml:"check_for_updates"`
+	// AutoUpdate lets the TUI install a newer release it finds, without being
+	// asked. It is off by default, and does nothing while CheckForUpdates is
+	// off.
+	AutoUpdate bool `toml:"auto_update"`
 	// Hooks are the commands run at points in every session's life, by name.
 	Hooks map[string]Hook `toml:"hooks,omitempty"`
 
@@ -300,6 +304,9 @@ func overlay(dst *Config, src Config, present map[string]bool) {
 	if present["check_for_updates"] {
 		dst.CheckForUpdates = src.CheckForUpdates
 	}
+	if present["auto_update"] {
+		dst.AutoUpdate = src.AutoUpdate
+	}
 	if present["fetch_on_create"] {
 		dst.FetchOnCreate = src.FetchOnCreate
 	}
@@ -379,6 +386,7 @@ func applyEnv(c *Config) error {
 	for name, dst := range map[string]*bool{
 		"VMONO_FETCH_ON_CREATE":   &c.FetchOnCreate,
 		"VMONO_CHECK_FOR_UPDATES": &c.CheckForUpdates,
+		"VMONO_AUTO_UPDATE":       &c.AutoUpdate,
 		"VMONO_AUTO_COMMIT":       &c.AutoCommit,
 		"VMONO_RETURN_TO_TUI":     &c.ReturnToTUI,
 		"VMONO_TMUX_SWITCH":       &c.TmuxSwitch,

@@ -73,6 +73,32 @@ func TestCheckForUpdates(t *testing.T) {
 	load(true)
 }
 
+// TestAutoUpdate pins that auto-update is off unless asked for, survives a
+// save, and yields to the environment.
+func TestAutoUpdate(t *testing.T) {
+	t.Setenv("VMONO_AUTO_UPDATE", "")
+	file := filepath.Join(t.TempDir(), "config.toml")
+	load := func(want bool) Config {
+		t.Helper()
+		cfg, err := LoadFrom(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.AutoUpdate != want {
+			t.Errorf("AutoUpdate = %v, want %v", cfg.AutoUpdate, want)
+		}
+		return cfg
+	}
+	cfg := load(false)
+	cfg.AutoUpdate = true
+	if err := cfg.SaveTo(file); err != nil {
+		t.Fatal(err)
+	}
+	load(true)
+	t.Setenv("VMONO_AUTO_UPDATE", "false")
+	load(false)
+}
+
 func TestEnvBeatsFile(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "config.toml")
 	if err := os.WriteFile(file, []byte(`package_root = "/from/file"`), 0o644); err != nil {
