@@ -133,8 +133,9 @@ def summarize_arm(records: list[Record]) -> dict:
 
 
 def report(jobs: list[Path]) -> dict:
-    """Everything known about the trials in `jobs`. It names no paths, so it
-    can be published."""
+    """Everything known about the trials in `jobs`. It names no paths and
+    nothing about the machine, so it can be published: this is what the site's
+    results pages are given. `schema` changes when its shape does."""
     trials = [trial for job in jobs for trial in load_trials(job)]
     judged = [t for t in trials if t.rewards]
     records = [record(t) for t in judged]
@@ -159,6 +160,7 @@ def report(jobs: list[Path]) -> dict:
 
     return {
         "schema": 1,
+        "date": min((t.result["started_at"][:10] for t in judged if t.result.get("started_at")), default=None),
         "trials": len(records),
         "versions": versions,
         "arms": {arm: summarize_arm([r for r in records if r.arm == arm]) for arm in arms},
@@ -236,6 +238,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("jobs", nargs="+", type=Path, help="Harbor job directories")
     parser.add_argument("--csv", type=Path, help="also write one row per trial")
+    parser.add_argument("--json", type=Path, help="also write the report as JSON, for the site")
     args = parser.parse_args(argv)
     for job in args.jobs:
         if not job.is_dir():
@@ -246,6 +249,8 @@ def main(argv: list[str] | None = None) -> None:
     print(render(data), end="")
     if args.csv:
         write_csv(args.csv, args.jobs)
+    if args.json:
+        args.json.write_text(json.dumps(data, indent=2) + "\n")
 
 
 def _versions(trials: list[Trial]) -> dict[str, list[str]]:

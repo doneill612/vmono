@@ -94,3 +94,17 @@ def test_prints_markdown_and_writes_rows(job, tmp_path, capsys):
     assert text == render(report([job]))
     rows = list(csv.DictReader((tmp_path / "trials.csv").open()))
     assert len(rows) == 10 and rows[0]["before_edit_input_tokens"] == "400"
+
+
+def test_exports_the_report_without_anything_about_this_machine(job, tmp_path, capsys):
+    for path in job.glob("*/result.json"):
+        result = json.loads(path.read_text())
+        result |= {"started_at": "2026-01-02T03:04:05Z", "trial_uri": path.parent.as_uri()}
+        path.write_text(json.dumps(result))
+    out = tmp_path / "run.json"
+    main([str(job), "--json", str(out)])
+    capsys.readouterr()
+    exported = json.loads(out.read_text())
+    assert (exported["schema"], exported["date"]) == (1, "2026-01-02")
+    assert exported == report([job])
+    assert str(tmp_path) not in out.read_text()

@@ -116,7 +116,7 @@ bench-validate: bench-build
 bench-run job *args: bench-build
     job=$1; shift; uv run --project bench harbor run -c "bench/jobs/$job.yaml" "$@"
 
-# Report benchmark job directories, such as bench/build/jobs/<name>; --csv FILE adds a row per trial
+# Report benchmark job directories, such as bench/build/jobs/<name>; --csv FILE and --json FILE export it
 [unix]
 [positional-arguments]
 bench-report *args:
