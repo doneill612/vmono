@@ -56,6 +56,26 @@ vmono update --check      # only report what is available
 
 The [TUI](tui.md#update-notice) says in its top bar when a newer release is out.
 
+### Auto-update
+
+Auto-update is off by default. Turn it on or off from the command line, or with the switch on the TUI's config screen (`c` on the packages view):
+
+```sh
+vmono update --auto on
+vmono update --auto off
+```
+
+When it is on, running `vmono` to open the TUI first looks for a newer release. If there is one, it installs it as `vmono update` would, then restarts into the new version and opens the TUI.
+
+- Only opening the TUI this way updates. Other commands never do, nor does `vmono` outside a terminal, so scripts and agents don't have the binary replaced under them.
+- Only release builds update themselves. A `go install` or source build is left alone.
+- The lookup waits at most five seconds and reuses the answer for a day, so a new release can take that long to be picked up. If it can't find out, for lack of a connection or otherwise, the TUI just opens.
+- `ctrl+c` during the update skips it and opens the TUI.
+- If installing fails, the binary you have is left as it was, the TUI opens and says why, and that release isn't tried again for a day. `vmono update` tries whenever you ask.
+- `check_for_updates = false` turns auto-update off too.
+
+Updating without asking means running whatever the latest release is. The download is checked against that release's `checksums.txt`, which catches a damaged or mismatched file but not a compromised release.
+
 ## From source
 
 Requires [Go](https://go.dev/dl/) 1.25 or newer, git 2.30 or newer and [`just`](https://github.com/casey/just) 1.56 or newer (`brew install just`, or `winget install --id Casey.Just --exact` on Windows). The commands are the same on every system:

@@ -97,6 +97,8 @@ type updateView struct {
 	restore func()
 	glyphs  glyphs
 	style   *lipgloss.Renderer
+	// hint, when set, is printed faintly under the header of a live terminal.
+	hint string
 
 	// mu guards what follows, and writing to w while the ticker runs.
 	mu      sync.Mutex
@@ -141,6 +143,9 @@ func (v *updateView) header(from, to string) {
 	if !v.live {
 		return
 	}
+	if v.hint != "" {
+		fprintf(v.w, "  %s\n\n", v.dim(v.hint))
+	}
 	fprintf(v.w, "\x1b[?25l")
 	v.stopped.Go(func() {
 		ticker := time.NewTicker(frameTime)
@@ -157,6 +162,23 @@ func (v *updateView) header(from, to string) {
 			}
 		}
 	})
+}
+
+// waiting shows a passing line saying what is being waited for, on a live
+// terminal only. clear removes it.
+func (v *updateView) waiting(text string) {
+	if v.live {
+		fprintf(v.w, "\r  %s", v.dim(text+"..."))
+	}
+}
+
+// clear removes the line waiting showed and gives the terminal back, ending the
+// view's use.
+func (v *updateView) clear() {
+	if v.live {
+		fprintf(v.w, "\r\x1b[K")
+	}
+	v.restore()
 }
 
 // report records how far the installation has got. A stage is drawn as soon as

@@ -61,6 +61,10 @@ type Config struct {
 	// CheckForUpdates lets the TUI ask whether a newer vmono has been
 	// released. `vmono update` asks whatever it says.
 	CheckForUpdates bool `toml:"check_for_updates"`
+	// AutoUpdate lets the TUI install a newer release it finds, without being
+	// asked. It is off by default, and does nothing while CheckForUpdates is
+	// off.
+	AutoUpdate bool `toml:"auto_update"`
 	// Hooks are the commands run at points in every session's life, by name.
 	Hooks map[string]Hook `toml:"hooks,omitempty"`
 
@@ -226,6 +230,37 @@ func Load() (Config, error) {
 
 // LoadFrom is Load for an explicit file path.
 func LoadFrom(file string) (Config, error) {
+	cfg, err := readFile(file)
+	if err != nil {
+		return Config{}, err
+	}
+	if err := applyEnv(&cfg); err != nil {
+		return Config{}, err
+	}
+	if runtime.GOOS == "windows" {
+		cfg.ReturnToTUI = true
+	}
+	return cfg, cfg.Validate()
+}
+
+// LoadSaved reads config.toml over the defaults without the VMONO_* overrides.
+// Changing one setting and saving the result keeps what the environment says
+// for this process out of the file.
+func LoadSaved() (Config, error) {
+	file, err := paths.ConfigFile()
+	if err != nil {
+		return Config{}, err
+	}
+	cfg, err := readFile(file)
+	if err != nil {
+		return Config{}, err
+	}
+	return cfg, cfg.Validate()
+}
+
+// readFile reads a config file over the defaults. A missing file leaves them as
+// they are.
+func readFile(file string) (Config, error) {
 	cfg := Defaults()
 	userHarnesses := map[string]Harness{}
 	data, err := os.ReadFile(file)
@@ -247,13 +282,7 @@ func LoadFrom(file string) (Config, error) {
 	default:
 		return Config{}, err
 	}
-	if err := applyEnv(&cfg); err != nil {
-		return Config{}, err
-	}
-	if runtime.GOOS == "windows" {
-		cfg.ReturnToTUI = true
-	}
-	return cfg, cfg.Validate()
+	return cfg, nil
 }
 
 // oldBranchPrefix returns the branch_prefix of a config from when it was a
@@ -299,6 +328,9 @@ func overlay(dst *Config, src Config, present map[string]bool) {
 	}
 	if present["check_for_updates"] {
 		dst.CheckForUpdates = src.CheckForUpdates
+	}
+	if present["auto_update"] {
+		dst.AutoUpdate = src.AutoUpdate
 	}
 	if present["fetch_on_create"] {
 		dst.FetchOnCreate = src.FetchOnCreate
@@ -379,6 +411,7 @@ func applyEnv(c *Config) error {
 	for name, dst := range map[string]*bool{
 		"VMONO_FETCH_ON_CREATE":   &c.FetchOnCreate,
 		"VMONO_CHECK_FOR_UPDATES": &c.CheckForUpdates,
+		"VMONO_AUTO_UPDATE":       &c.AutoUpdate,
 		"VMONO_AUTO_COMMIT":       &c.AutoCommit,
 		"VMONO_RETURN_TO_TUI":     &c.ReturnToTUI,
 		"VMONO_TMUX_SWITCH":       &c.TmuxSwitch,

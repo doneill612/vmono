@@ -35,7 +35,7 @@ Every read command takes `--json`. Anything that could discard work refuses unle
 | `vmono delete <pkg> [--force] [--delete-branches]` | Tear down a package and every one of its sessions |
 | `vmono inspect [pkg[/session]]` | A session's full resolved model as JSON, including each member's `git_common_dir` |
 | `vmono doctor [--fix]` | Find drift, migrate packages and sessions from earlier versions, and rebuild the index |
-| `vmono update [VERSION] [--check] [--force] [--json]` | Update vmono itself to the latest release, or to `VERSION`. `--check` only reports, and exits `0` whether or not there is an update. `--force` replaces a binary built from source or by `go install`. See [Updating](installation.md#updating) |
+| `vmono update [VERSION] [--check] [--force] [--json] [--auto on\|off]` | Update vmono itself to the latest release, or to `VERSION`. `--check` only reports, and exits `0` whether or not there is an update. `--force` replaces a binary built from source or by `go install`. `--auto` turns [auto-update](installation.md#auto-update) on or off instead of updating. See [Updating](installation.md#updating) |
 | `vmono skill [reference] [--list \| --session]` | Print the [skill](skills.md) that teaches a coding agent to use vmono, one of its references, or the skill used inside a session |
 | `vmono shell-init zsh\|bash\|fish\|pwsh` | Print a `vcd <pkg>[/session]` function |
 | `vmono integration ls [--json]` | List integrations and whether each is installed |

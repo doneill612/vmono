@@ -23,7 +23,7 @@ When sessions launch in [herdr or tmux](integrations.md), the sessions view has 
 
 ## Update notice
 
-The top bar says `update v0.2.0 available · vmono update` at its right when a newer release is out; on a narrow terminal it is shortened to `update v0.2.0`, and then takes the place of the package count and harness. The TUI looks in the background, waits at most five seconds, and reuses the answer for a day. If it can't find out, for lack of a connection or otherwise, the top bar says `couldn't check for updates` and nothing else changes. It only reports: run [`vmono update`](installation.md#updating) to install. A `dev` build doesn't check, and `check_for_updates = false` in the [config](configuration.md) turns it off.
+The top bar says `update v0.2.0 available · vmono update` at its right when a newer release is out; on a narrow terminal it is shortened to `update v0.2.0`, and then takes the place of the package count and harness. The TUI looks in the background, waits at most five seconds, and reuses the answer for a day. If it can't find out, for lack of a connection or otherwise, the top bar says `couldn't check for updates` and nothing else changes. The notice only reports: run [`vmono update`](installation.md#updating) to install, or turn on [auto-update](installation.md#auto-update) to have a newer release installed as vmono starts. A `dev` build doesn't check, and `check_for_updates = false` in the [config](configuration.md) turns it off.
 
 ## Shortcuts
 
@@ -42,7 +42,7 @@ None of which you have to use.
 | `s` / `f` | Sync every session / fetch every member's source |
 | `ctrl+d` | Delete the package and all its sessions (asks first; typed confirmation if work would be lost in any of them) |
 | `y` | Copy the package path |
-| `c` | Edit the config (package root, source roots, hooks) |
+| `c` | Edit the config (package root, source roots, hooks, [auto-update](installation.md#auto-update)) |
 
 | Key (sessions) | Does |
 | --- | --- |
