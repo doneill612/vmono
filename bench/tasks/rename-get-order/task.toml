@@ -1,0 +1,4 @@
+fixture = "shop"
+family = "context"
+session = "client-naming"
+changes = ["sdk", "docs"]
