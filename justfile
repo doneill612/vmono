@@ -94,6 +94,12 @@ plugin-check:
     npm ci --no-audit --no-fund
     npm run check
 
+# Cross-compile vmono for the benchmark's Linux images, on this machine's CPU
+[unix]
+bench-binary:
+    CGO_ENABLED=0 GOOS=linux GOARCH={{ if arch() == "aarch64" { "arm64" } else { "amd64" } }} \
+        go build -trimpath -ldflags "{{ldflags}}" -o bench/build/vmono {{pkg}}
+
 # Dry-run the release build into dist/ (needs goreleaser)
 snapshot:
     goreleaser release --snapshot --clean
