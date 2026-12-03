@@ -105,6 +105,11 @@ bench-binary:
 bench-build: bench-binary
     uv run --project bench python -m vmonobench.build
 
+# Check every benchmark task with Harbor's oracle and nop agents (needs Docker; calls no model)
+[unix]
+bench-validate: bench-build
+    uv run --project bench python -m vmonobench.validate
+
 # Dry-run the release build into dist/ (needs goreleaser)
 snapshot:
     goreleaser release --snapshot --clean
