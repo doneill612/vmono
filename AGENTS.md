@@ -15,6 +15,7 @@ go test ./internal/core -run '^TestName$' -v    # one test
 GOOS=windows go vet ./...   # compile-check the Windows-only files
 go generate ./internal/render                   # regenerate skills/vmono-app
 just plugin-check           # type-check and test the OpenCode plugin (Node 24+)
+just install-preview all    # run install.sh against a mock release, to check its output
 just snapshot               # dry-run the release build (needs GoReleaser)
 ```
 

@@ -98,6 +98,11 @@ plugin-check:
 snapshot:
     goreleaser release --snapshot --clean
 
+# Preview install.sh against a mock release; arguments name scenarios (--help lists them)
+[unix]
+install-preview *args:
+    sh scripts/install-preview.sh {{args}}
+
 # Remove build output
 [unix]
 clean:
