@@ -72,7 +72,7 @@ To bring a session's branches up to date, see ` + "`vmono session update`" + `.`
 				if asJSON {
 					return printJSON(out, status)
 				}
-				fprintf(out, "%s\n", describeStatus(out, status, want))
+				printStatus(out, status, want)
 				return nil
 			}
 
@@ -95,18 +95,14 @@ To bring a session's branches up to date, see ` + "`vmono session update`" + `.`
 				if asJSON {
 					return printJSON(out, res)
 				}
-				fprintf(out, "%s\n", describeStatus(out, status, want))
+				printStatus(out, status, want)
 				return nil
 			}
 
-			errOut := cmd.ErrOrStderr()
-			var stage selfupdate.Stage
-			err = u.Install(ctx, status.Target, func(p selfupdate.Progress) {
-				if p.Stage != stage {
-					stage = p.Stage
-					fprintf(errOut, "%s %s %s\n", accent(errOut, "==>"), p.Stage, p.Archive)
-				}
-			})
+			view := newUpdateView(cmd.ErrOrStderr(), u.Exe)
+			view.header(status.Current, status.Target)
+			err = u.Install(ctx, status.Target, view.report)
+			view.close()
 			if err != nil {
 				return fmt.Errorf("update to %s: %w", status.Target, err)
 			}
@@ -115,7 +111,7 @@ To bring a session's branches up to date, see ` + "`vmono session update`" + `.`
 			if selfupdate.Newer(status.Current, status.Target) {
 				verb = "downgraded to"
 			}
-			fprintf(errOut, "%s vmono %s (%s)\n", verb, accent(errOut, status.Target), u.Exe)
+			view.summary(verb, status.Target)
 			if asJSON {
 				return printJSON(out, res)
 			}
