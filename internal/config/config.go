@@ -230,6 +230,37 @@ func Load() (Config, error) {
 
 // LoadFrom is Load for an explicit file path.
 func LoadFrom(file string) (Config, error) {
+	cfg, err := readFile(file)
+	if err != nil {
+		return Config{}, err
+	}
+	if err := applyEnv(&cfg); err != nil {
+		return Config{}, err
+	}
+	if runtime.GOOS == "windows" {
+		cfg.ReturnToTUI = true
+	}
+	return cfg, cfg.Validate()
+}
+
+// LoadSaved reads config.toml over the defaults without the VMONO_* overrides.
+// Changing one setting and saving the result keeps what the environment says
+// for this process out of the file.
+func LoadSaved() (Config, error) {
+	file, err := paths.ConfigFile()
+	if err != nil {
+		return Config{}, err
+	}
+	cfg, err := readFile(file)
+	if err != nil {
+		return Config{}, err
+	}
+	return cfg, cfg.Validate()
+}
+
+// readFile reads a config file over the defaults. A missing file leaves them as
+// they are.
+func readFile(file string) (Config, error) {
 	cfg := Defaults()
 	userHarnesses := map[string]Harness{}
 	data, err := os.ReadFile(file)
@@ -251,13 +282,7 @@ func LoadFrom(file string) (Config, error) {
 	default:
 		return Config{}, err
 	}
-	if err := applyEnv(&cfg); err != nil {
-		return Config{}, err
-	}
-	if runtime.GOOS == "windows" {
-		cfg.ReturnToTUI = true
-	}
-	return cfg, cfg.Validate()
+	return cfg, nil
 }
 
 // oldBranchPrefix returns the branch_prefix of a config from when it was a

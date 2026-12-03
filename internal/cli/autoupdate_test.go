@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/doneill612/vmono/internal/config"
 	"github.com/doneill612/vmono/internal/selfupdate"
 	"github.com/doneill612/vmono/internal/selfupdate/selfupdatetest"
 )
@@ -131,5 +132,45 @@ func TestAutoUpdateFailure(t *testing.T) {
 	}
 	if got := content(t, exe); got != "old" {
 		t.Errorf("binary replaced: %q", got)
+	}
+}
+
+// TestUpdateAutoSetting checks that --auto saves the setting without updating,
+// and keeps the environment's overrides out of the file.
+func TestUpdateAutoSetting(t *testing.T) {
+	exe := fakeUpdate(t, "0.3.0", "release")
+	t.Setenv("VMONO_LAUNCHER", "tmux")
+	saved := func() config.Config {
+		t.Helper()
+		cfg, err := config.LoadSaved()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg
+	}
+	for _, value := range []string{"on", "off"} {
+		out, stderr, err := run(t, "update", "--auto", value)
+		if err != nil || !strings.Contains(out, "auto-update is "+value) {
+			t.Fatalf("update --auto %s = %q, %q, %v", value, out, stderr, err)
+		}
+		if cfg := saved(); cfg.AutoUpdate != (value == "on") || cfg.Launcher != config.LauncherDirect {
+			t.Errorf("after --auto %s: auto_update %v, launcher %q", value, cfg.AutoUpdate, cfg.Launcher)
+		}
+	}
+	for _, args := range [][]string{
+		{"--auto", "maybe"},
+		{"--auto", "on", "v0.4.0"},
+		{"--auto", "on", "--check"},
+		{"--auto", "on", "--force"},
+	} {
+		if _, _, err := run(t, append([]string{"update"}, args...)...); err == nil {
+			t.Errorf("update %s succeeded", strings.Join(args, " "))
+		}
+	}
+	if saved().AutoUpdate {
+		t.Error("a refused command changed the setting")
+	}
+	if got := content(t, exe); got != "old" {
+		t.Errorf("--auto replaced the binary: %q", got)
 	}
 }

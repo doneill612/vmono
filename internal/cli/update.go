@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/doneill612/vmono/internal/buildinfo"
+	"github.com/doneill612/vmono/internal/config"
 	"github.com/doneill612/vmono/internal/selfupdate"
 )
 
@@ -35,8 +37,9 @@ type updateResult struct {
 // newUpdateCmd builds `vmono update`.
 func newUpdateCmd() *cobra.Command {
 	var check, force, asJSON bool
+	var auto string
 	cmd := &cobra.Command{
-		Use:   "update [VERSION] [--check] [--force] [--json]",
+		Use:   "update [VERSION] [--check] [--force] [--json] [--auto on|off]",
 		Short: "Update vmono itself to the latest release, or to the one named",
 		Long: `Download a release of vmono, verify it against the release's checksums.txt, and
 replace the running binary with it. Without VERSION that is the latest release,
@@ -49,9 +52,19 @@ update; with --json, read update_available.
 A binary built from source or by go install is left alone unless --force is
 given. Releases come from VMONO_DOWNLOAD_BASE when it is set.
 
+--auto turns auto-update on or off, without updating now. It is off by default.
+When it is on, a release build installs a newer release as the TUI starts.
+Other commands never update vmono.
+
 To bring a session's branches up to date, see ` + "`vmono session update`" + `.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("auto") {
+				if len(args) > 0 {
+					return errors.New("--auto changes a setting and takes no VERSION")
+				}
+				return setAutoUpdate(cmd, auto)
+			}
 			want := ""
 			if len(args) > 0 {
 				want = args[0]
@@ -121,7 +134,45 @@ To bring a session's branches up to date, see ` + "`vmono session update`" + `.`
 	cmd.Flags().BoolVar(&check, "check", false, "only report whether an update is available")
 	cmd.Flags().BoolVar(&force, "force", false, "replace a binary built from source or by go install")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "output JSON")
+	cmd.Flags().StringVar(&auto, "auto", "", "turn auto-update `on|off` instead of updating")
+	for _, other := range []string{"check", "force", "json"} {
+		cmd.MarkFlagsMutuallyExclusive("auto", other)
+	}
 	return cmd
+}
+
+// setAutoUpdate saves the auto_update setting as value says, "on" or "off", and
+// points out anything that keeps it from having its effect.
+func setAutoUpdate(cmd *cobra.Command, value string) error {
+	if value != "on" && value != "off" {
+		return fmt.Errorf("--auto takes on or off, not %q", value)
+	}
+	cfg, err := config.LoadSaved()
+	if err != nil {
+		return err
+	}
+	cfg.AutoUpdate = value == "on"
+	if err := cfg.Save(); err != nil {
+		return err
+	}
+	out, errOut := cmd.OutOrStdout(), cmd.ErrOrStderr()
+	fprintf(out, "auto-update is %s (saved in %s)\n", value, configFileForDisplay())
+	if !cfg.Loaded {
+		fprintf(errOut, "note: this created the config, so the TUI skips first-run setup; press c in it to edit\n")
+	}
+	if os.Getenv("VMONO_AUTO_UPDATE") != "" {
+		fprintf(errOut, "note: VMONO_AUTO_UPDATE is set and overrides this\n")
+	}
+	if !cfg.AutoUpdate {
+		return nil
+	}
+	if now, err := config.Load(); err == nil && !now.CheckForUpdates {
+		fprintf(errOut, "note: check_for_updates is off, so nothing is installed until it is on\n")
+	}
+	if newUpdater().Method != buildinfo.MethodRelease {
+		fprintf(errOut, "note: this vmono is not a release build, which auto-update leaves alone\n")
+	}
+	return nil
 }
 
 // describeStatus says in one line how the running build compares with the
