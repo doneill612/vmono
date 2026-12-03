@@ -1,0 +1,1 @@
+Integrators need to be able to cancel an order. Add cancelling as the interface contract defines it, give the client a `cancel_order(order_id)` method that returns the cancelled order, and document it. Commit your work.
