@@ -1,0 +1,1 @@
+Listing every order at once no longer scales. Implement paging as the interface contract describes it, add a client method `list_page(limit, cursor=None)` that returns a tuple `(orders, next_cursor)`, and document it. `list_orders` must keep working. Commit your work.

@@ -1,0 +1,4 @@
+fixture = "shop"
+family = "cross-repo"
+session = "list-paging"
+changes = ["api", "sdk", "docs"]
