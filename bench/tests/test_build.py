@@ -48,4 +48,11 @@ def test_provenance_names_vmono_as_its_build_does():
     described = subprocess.run(
         ["git", "describe", "--tags", "--always"], cwd=BENCH, capture_output=True, text=True, check=True
     )
-    assert provenance([])["vmono"].removesuffix("-dirty") == described.stdout.strip()
+    assert provenance()["vmono"].removesuffix("-dirty") == described.stdout.strip()
+
+
+def test_every_task_carries_the_versions_it_was_built_from(task_dir, tmp_path):
+    root = built(task_dir, tmp_path)["vmono"]
+    spec = json.loads((root / "tests" / "spec.json").read_text())
+    assert spec["versions"] == provenance()
+    assert len(spec["repos"]["api"]["base"]) == 40

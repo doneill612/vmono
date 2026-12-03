@@ -24,10 +24,14 @@ def repo_variable(name: str) -> str:
     return "REPO_" + name.upper().replace("-", "_")
 
 
-def write_task(task: Task, arm: str, out: Path, vmono: Path, layout: Layout = Layout()) -> Path:
+def write_task(
+    task: Task, arm: str, out: Path, vmono: Path, layout: Layout = Layout(), versions: dict | None = None
+) -> Path:
     """Write the Harbor task for `task` in `arm` under `out` and return it.
 
     `vmono` is the binary installed into images whose arm asks for it.
+    `versions`, from `provenance`, is kept in the task's `spec.json`, which
+    every trial copies into its results.
     """
     workspace = ARMS[arm](task, layout)
     root = out / arm / task.id
@@ -56,6 +60,7 @@ def write_task(task: Task, arm: str, out: Path, vmono: Path, layout: Layout = La
         "changes": list(task.changes),
         "remotes": layout.remotes,
         "sources": layout.sources,
+        "versions": versions or {},
     }
     (root / "tests" / "spec.json").write_text(json.dumps(spec, indent=2) + "\n")
     (root / "tests" / "test.sh").write_text(TEST_SH)
@@ -85,8 +90,8 @@ def task_toml(task: Task, arm: str, workspace: Workspace) -> str:
     return text
 
 
-def provenance(tasks: list[Task]) -> dict:
-    """What a run has to record to be repeated."""
+def provenance() -> dict[str, str]:
+    """The versions of everything a task image and its run are made from."""
     described = subprocess.run(
         ["git", "describe", "--tags", "--always", "--dirty"], cwd=BENCH, capture_output=True, text=True, check=True
     )
@@ -94,7 +99,6 @@ def provenance(tasks: list[Task]) -> dict:
         "vmono": described.stdout.strip(),
         "harbor": version("harbor"),
         "claude_code": CLAUDE_VERSION,
-        "tasks": [t.id for t in tasks],
     }
 
 
@@ -113,10 +117,10 @@ def main(argv: list[str] | None = None) -> None:
     out = build / "tasks"
     if out.exists():
         shutil.rmtree(out)
+    versions = provenance()
     for task in tasks:
         for arm in ARMS:
-            write_task(task, arm, out, vmono)
-    (build / "provenance.json").write_text(json.dumps(provenance(tasks), indent=2) + "\n")
+            write_task(task, arm, out, vmono, versions=versions)
     print(f"wrote {len(tasks)} tasks for {len(ARMS)} arms under {out}")
 
 

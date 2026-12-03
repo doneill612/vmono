@@ -30,6 +30,8 @@ def main(reward: Path = Path("/logs/verifier/reward.json")) -> None:
     result = {"reward": int(functional(HERE / "check.py")), **kept}
     reward.parent.mkdir(parents=True, exist_ok=True)
     reward.write_text(json.dumps(result) + "\n")
+    # Kept with the trial: the commits it started from and the versions it ran.
+    reward.with_name("spec.json").write_text(json.dumps(spec) + "\n")
     print(result)
 
 

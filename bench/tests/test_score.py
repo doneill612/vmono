@@ -50,6 +50,12 @@ def test_the_solution_passes_everything(trial):
     assert failing(trial.score()) == set()
 
 
+def test_the_trial_keeps_what_it_started_from(trial, tmp_path):
+    trial.score()
+    spec = json.loads((tmp_path / "spec.json").read_text())
+    assert set(spec["repos"]) == {"api", "spec"}
+
+
 def test_doing_nothing_fails_the_task_but_breaks_no_rule(trial):
     assert failing(trial.score()) == {"reward", "branch_ok", "committed"}
 
