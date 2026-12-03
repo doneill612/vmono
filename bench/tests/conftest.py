@@ -1,3 +1,5 @@
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -54,3 +56,14 @@ def task_dir(tmp_path: Path, fixture_dir: Path) -> Path:
 @pytest.fixture
 def task(task_dir: Path):
     return load_task(task_dir, task_dir.parent.parent / "fixtures")
+
+
+@pytest.fixture(scope="session")
+def vmono_bin(tmp_path_factory) -> Path:
+    """A directory holding vmono built from this checkout, for this machine."""
+    if shutil.which("go") is None:
+        pytest.skip("go is not installed")
+    out = tmp_path_factory.mktemp("bin")
+    repo = Path(__file__).resolve().parents[2]
+    subprocess.run(["go", "build", "-o", str(out / "vmono"), "./cmd/vmono"], cwd=repo, check=True)
+    return out
