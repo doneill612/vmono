@@ -638,12 +638,12 @@ func (a *App) openReview(pkg string) {
 	}
 }
 
-// Run opens the TUI, showing notice, when there is one, in place of the config's
-// notices on arrival, and, when the user picks a harness, hands the terminal
-// over to it (see handoff). It loops while return_to_tui is on, reopening
-// the packages view after each harness exits, with the review of what an
-// initialization suggested on top of it.
-func Run(notice string) error {
+// Run opens the TUI, showing notice, when there is one, in place of the
+// config's notices on arrival, as an error when failed, and, when the user
+// picks a harness, hands the terminal over to it (see handoff). It loops while
+// return_to_tui is on, reopening the packages view after each harness exits,
+// with the review of what an initialization suggested on top of it.
+func Run(notice string, failed bool) error {
 	message, review := notice, ""
 	for {
 		cfg, err := config.Load()
@@ -659,6 +659,7 @@ func Run(notice string) error {
 			message = strings.Join(cfg.Notices, "; ")
 		}
 		app := NewApp(c, message)
+		app.noticeEr, failed = failed, false // only the notice Run was given
 		app.openReview(review)
 		if launcher.HasLive(cfg) {
 			app.watchAgents(launcher.TakeLive)

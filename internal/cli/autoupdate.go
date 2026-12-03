@@ -28,23 +28,23 @@ var restart = restartProcess
 //
 // Only a release build run from a terminal updates itself: scripts and agents
 // never have the binary replaced under them. It returns what the TUI should
-// tell the user, if anything. Nothing that goes wrong keeps the TUI from
-// opening; the error is only for being told to terminate. Ctrl+C skips the
-// update.
-func autoUpdate(ctx context.Context, w io.Writer) (notice string, err error) {
+// tell the user, if anything, and whether that is a failure. Nothing that goes
+// wrong keeps the TUI from opening; the error is only for being told to
+// terminate. Ctrl+C skips the update.
+func autoUpdate(ctx context.Context, w io.Writer) (notice string, failed bool, err error) {
 	if tag := os.Getenv(updatedEnv); tag != "" {
 		// Harnesses launched from here must not inherit it.
 		_ = os.Unsetenv(updatedEnv)
-		return "updated to vmono " + tag, nil
+		return "updated to vmono " + tag, false, nil
 	}
 	// The TUI reports a config that does not load.
 	cfg, cfgErr := config.Load()
 	if cfgErr != nil || !cfg.AutoUpdate || !cfg.CheckForUpdates || !interactive() {
-		return "", nil
+		return "", false, nil
 	}
 	u := newUpdater()
 	if u.Method != buildinfo.MethodRelease || !selfupdate.Comparable(u.Current) || u.Exe == "" {
-		return "", nil
+		return "", false, nil
 	}
 
 	terminated, stopTerm := signal.NotifyContext(ctx, syscall.SIGTERM)
@@ -55,23 +55,23 @@ func autoUpdate(ctx context.Context, w io.Writer) (notice string, err error) {
 	tag, installErr := installDue(ctx, u, w)
 	switch {
 	case terminated.Err() != nil:
-		return "", errors.New("terminated during an automatic update")
+		return "", false, errors.New("terminated during an automatic update")
 	case tag == "":
-		return "", nil
+		return "", false, nil
 	case installErr != nil && ctx.Err() != nil:
-		return "update to " + tag + " skipped", nil
+		return "update to " + tag + " skipped", false, nil
 	case installErr != nil:
 		u.Failed(tag)
-		return "auto-update to " + tag + " failed: " + installErr.Error(), nil
+		return "auto-update to " + tag + " failed: " + installErr.Error(), true, nil
 	}
 	stop()
 	stopTerm()
 	_ = os.Setenv(updatedEnv, tag)
 	if err := restart(u.Exe); err != nil {
 		_ = os.Unsetenv(updatedEnv)
-		return "updated to vmono " + tag + "; restart vmono to use it (" + err.Error() + ")", nil
+		return "updated to vmono " + tag + "; restart vmono to use it (" + err.Error() + ")", true, nil
 	}
-	return "", nil
+	return "", false, nil
 }
 
 // installDue looks for a release that is due and installs it. It returns the

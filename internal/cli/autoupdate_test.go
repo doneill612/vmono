@@ -15,6 +15,8 @@ import (
 // opened is what running vmono with no arguments did.
 type opened struct {
 	notice, output string
+	// failed is whether the notice reports a failure.
+	failed bool
 	// restarted is the binary vmono was started again from, "" when it was not.
 	restarted string
 }
@@ -29,7 +31,10 @@ func openTUI(t *testing.T) opened {
 	var got opened
 	restart = func(exe string) error { got.restarted = exe; return nil }
 	ran := false
-	root := NewRoot(func(notice string) error { ran, got.notice = true, notice; return nil })
+	root := NewRoot(func(notice string, failed bool) error {
+		ran, got.notice, got.failed = true, notice, failed
+		return nil
+	})
 	var out strings.Builder
 	root.SetOut(&out)
 	root.SetErr(&out)
@@ -59,7 +64,7 @@ func TestAutoUpdate(t *testing.T) {
 
 	// The new process says so, and does not look again.
 	next := openTUI(t)
-	if next.notice != "updated to vmono v0.4.0" || next.restarted != "" || next.output != "" {
+	if next.notice != "updated to vmono v0.4.0" || next.failed || next.restarted != "" || next.output != "" {
 		t.Errorf("after restarting: %+v", next)
 	}
 	if v := os.Getenv(updatedEnv); v != "" {
@@ -99,7 +104,7 @@ func TestAutoUpdateLeavesTheBinary(t *testing.T) {
 			t.Cleanup(func() { interactive = saved })
 			interactive = func() bool { return tt.interactive }
 			var out strings.Builder
-			notice, err := autoUpdate(context.Background(), &out)
+			notice, _, err := autoUpdate(context.Background(), &out)
 			if err != nil || notice != "" || out.Len() != 0 {
 				t.Errorf("autoUpdate() = %q, %v, output %q", notice, err, out.String())
 			}
@@ -123,7 +128,7 @@ func TestAutoUpdateFailure(t *testing.T) {
 		return u
 	}
 	first := openTUI(t)
-	if !strings.Contains(first.notice, "auto-update to v0.4.0 failed") || first.restarted != "" {
+	if !strings.Contains(first.notice, "auto-update to v0.4.0 failed") || !first.failed || first.restarted != "" {
 		t.Errorf("first run: %+v", first)
 	}
 	second := openTUI(t)
