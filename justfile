@@ -116,6 +116,12 @@ bench-validate: bench-build
 bench-run job *args: bench-build
     job=$1; shift; uv run --project bench harbor run -c "bench/jobs/$job.yaml" "$@"
 
+# Report benchmark job directories, such as bench/build/jobs/<name>; --csv FILE adds a row per trial
+[unix]
+[positional-arguments]
+bench-report *args:
+    uv run --project bench python -m vmonobench.analyze "$@"
+
 # Dry-run the release build into dist/ (needs goreleaser)
 snapshot:
     goreleaser release --snapshot --clean

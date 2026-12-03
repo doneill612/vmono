@@ -56,6 +56,8 @@ def write_task(
     for source in VERIFIER.glob("*.py"):
         shutil.copy(source, root / "tests" / source.name)
     spec = {
+        "family": task.family,
+        "fixture": task.fixture.name,
         "repos": {r.name: {"mode": r.mode, "base": commits[r.name]} for r in task.fixture.repos},
         "changes": list(task.changes),
         "remotes": layout.remotes,
