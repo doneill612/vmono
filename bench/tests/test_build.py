@@ -1,10 +1,11 @@
 import json
+import subprocess
 import tomllib
 
 from harbor.models.task.task import Task as HarborTask
 
 from vmonobench.arms import ARMS
-from vmonobench.build import main
+from vmonobench.build import BENCH, main, provenance
 
 
 def built(task_dir, tmp_path):
@@ -41,3 +42,10 @@ def test_the_branch_is_only_told_to_the_solution(task_dir, tmp_path):
     assert "request-work" not in (root / "environment" / "Dockerfile").read_text()
     spec = json.loads((root / "tests" / "spec.json").read_text())
     assert spec["changes"] == ["api"]
+
+
+def test_provenance_names_vmono_as_its_build_does():
+    described = subprocess.run(
+        ["git", "describe", "--tags", "--always"], cwd=BENCH, capture_output=True, text=True, check=True
+    )
+    assert provenance([])["vmono"].removesuffix("-dirty") == described.stdout.strip()

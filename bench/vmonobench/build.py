@@ -88,7 +88,7 @@ def task_toml(task: Task, arm: str, workspace: Workspace) -> str:
 def provenance(tasks: list[Task]) -> dict:
     """What a run has to record to be repeated."""
     described = subprocess.run(
-        ["git", "describe", "--always", "--dirty"], cwd=BENCH, capture_output=True, text=True, check=True
+        ["git", "describe", "--tags", "--always", "--dirty"], cwd=BENCH, capture_output=True, text=True, check=True
     )
     return {
         "vmono": described.stdout.strip(),
