@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 from vmonobench.fixtures import Fixture
-from vmonobench.image import Layout
+from vmonobench.image import Layout, seed_script
 from vmonobench.repos import materialize
 
 
@@ -31,3 +31,16 @@ def seed(fixture: Fixture, layout: Layout) -> dict[str, str]:
     seed_dir = Path(layout.context) / "seed"
     seed_dir.mkdir(parents=True)
     return {r.name: materialize(r, seed_dir / f"{r.name}.git") for r in fixture.repos}
+
+
+def build_workspace(task, arm, tmp_path: Path, env: dict[str, str] | None = None):
+    """Seed `task`'s fixture and run the arm's setup, as its image build would.
+    Returns the workspace, the layout, the environment and the seed commits."""
+    layout = layout_for(tmp_path)
+    commits = seed(task.fixture, layout)
+    workspace = arm(task, layout)
+    for name, text in workspace.files.items():
+        (Path(layout.context) / name).write_text(text)
+    env = {**isolated_env(tmp_path / "home"), **(env or {})}
+    run(seed_script(task.fixture, layout) + workspace.setup, env)
+    return workspace, layout, env, commits

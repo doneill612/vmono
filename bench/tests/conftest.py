@@ -2,6 +2,8 @@ from pathlib import Path
 
 import pytest
 
+from vmonobench.tasks import load_task
+
 
 @pytest.fixture
 def fixture_dir(tmp_path: Path) -> Path:
@@ -47,3 +49,8 @@ def task_dir(tmp_path: Path, fixture_dir: Path) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
     return root
+
+
+@pytest.fixture
+def task(task_dir: Path):
+    return load_task(task_dir, task_dir.parent.parent / "fixtures")
