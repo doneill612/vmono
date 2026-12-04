@@ -109,7 +109,8 @@ bench-build *args: bench-binary
 # Check the benchmark's tasks with Harbor's oracle and nop agents (needs Docker; calls no model); arguments go to bench-build
 [unix]
 [positional-arguments]
-bench-validate *args: (bench-build args)
+bench-validate *args: bench-binary
+    uv run --project bench python -m vmonobench.build "$@"
     uv run --project bench python -m vmonobench.validate
 
 # Run a job from bench/jobs/ (smoke or pilot), which calls a model; more arguments go to harbor run
