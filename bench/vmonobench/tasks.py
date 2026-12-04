@@ -85,3 +85,32 @@ def load_task(directory: Path, fixtures_dir: Path) -> Task:
 def load_tasks(tasks_dir: Path, fixtures_dir: Path) -> list[Task]:
     """Every task under `tasks_dir`, in name order."""
     return [load_task(d, fixtures_dir) for d in sorted(tasks_dir.iterdir()) if d.is_dir()]
+
+
+def load_roots(roots: list[Path]) -> list[Task]:
+    """Every task in a set of data roots, in name order.
+
+    A root is a directory holding `fixtures/` and `tasks/`, either of which may
+    be missing: the benchmark's own `bench/`, or a data repository kept apart
+    from it. A task may use a fixture from any root, so fixture names, like
+    task names, must be unique across all of them.
+    """
+    fixtures: dict[str, Path] = {}
+    tasks: dict[str, Path] = {}
+    for root in roots:
+        for kind, found in (("fixtures", fixtures), ("tasks", tasks)):
+            parent = root / kind
+            for directory in sorted(parent.iterdir()) if parent.is_dir() else []:
+                if not directory.is_dir():
+                    continue
+                if directory.name in found:
+                    raise SpecError(f"{directory} has the same name as {found[directory.name]}")
+                found[directory.name] = directory
+
+    result = []
+    for name in sorted(tasks):
+        fixture = str(read_toml(tasks[name] / "task.toml").get("fixture", ""))
+        if fixture not in fixtures:
+            raise SpecError(f"task {name}: no fixture named {fixture!r}")
+        result.append(load_task(tasks[name], fixtures[fixture].parent))
+    return result

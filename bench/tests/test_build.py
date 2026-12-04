@@ -1,4 +1,6 @@
 import json
+import os
+import shutil
 import subprocess
 import tomllib
 
@@ -6,12 +8,13 @@ from harbor.models.task.task import Task as HarborTask
 
 from vmonobench.arms import ARMS
 from vmonobench.build import BENCH, main, provenance
+from vmonobench.datasets import describe
 
 
-def built(task_dir, tmp_path):
+def built(task_dir, tmp_path, *args):
     (tmp_path / "build").mkdir()
     (tmp_path / "build" / "vmono").write_text("binary")
-    main(["--bench", str(tmp_path)])
+    main(["--bench", str(tmp_path), *args])
     return {arm: tmp_path / "build" / "tasks" / arm / "add-timeout" for arm in ARMS}
 
 
@@ -56,3 +59,32 @@ def test_every_task_carries_the_versions_it_was_built_from(task_dir, tmp_path):
     spec = json.loads((root / "tests" / "spec.json").read_text())
     assert spec["versions"] == provenance()
     assert len(spec["repos"]["api"]["base"]) == 40
+
+
+def test_tasks_from_a_data_directory_are_built_and_recorded(task_dir, tmp_path):
+    data = tmp_path / "elsewhere" / "more-data"
+    shutil.copytree(task_dir, data / "tasks" / "from-data")
+    built(task_dir, tmp_path, "--data", str(data))
+    root = tmp_path / "build" / "tasks" / "bare" / "from-data"
+    spec = json.loads((root / "tests" / "spec.json").read_text())
+    assert spec["versions"]["data/more-data"] == "unversioned"
+    assert (tmp_path / "build" / "tasks" / "bare" / "add-timeout").is_dir()
+
+
+def test_tasks_can_be_chosen_by_name(task_dir, tmp_path):
+    shutil.copytree(task_dir, tmp_path / "tasks" / "other-task")
+    built(task_dir, tmp_path, "--task", "oth*")
+    assert sorted(p.name for p in (tmp_path / "build" / "tasks" / "bare").iterdir()) == ["other-task"]
+
+
+def test_describe_marks_a_data_directory_with_changes(tmp_path):
+    env = {"GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@b", "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@b"}
+    git = lambda *args: subprocess.run(["git", "-C", str(tmp_path), *args], check=True, env={**os.environ, **env})
+    git("init", "-q")
+    (tmp_path / "a.txt").write_text("a")
+    git("add", "-A")
+    git("commit", "-qm", "a")
+    head = subprocess.run(["git", "-C", str(tmp_path), "rev-parse", "HEAD"], capture_output=True, text=True).stdout
+    assert describe(tmp_path) == head.strip()
+    (tmp_path / "b.txt").write_text("b")
+    assert describe(tmp_path) == head.strip() + "-dirty"

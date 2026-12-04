@@ -115,6 +115,14 @@ just bench-report bench/build/jobs/<job>
 just bench-run pilot       # 5 samples of every task in every arm: 120 trials
 ```
 
+`bench-build` and `bench-validate` take `--data DIR`, a data directory with
+more `fixtures/` and `tasks/` (a checkout of a data repository, say), and
+`--task GLOB`, which builds only the tasks whose names match. Both can be
+repeated. Paths are relative to the repository root. The built-in tasks are
+always loaded, and fixture and task names must be unique across every
+directory. Each data directory's commit is recorded with the run, marked
+`-dirty` if it has uncommitted changes.
+
 `bench-run` calls a model and costs money or subscription usage. Run the smoke
 job first and read its cost in the report. Arguments after the job's name go to
 `harbor run`, for example `-n 6` for more trials at once.

@@ -2,6 +2,7 @@
 `build/tasks/<arm>/<task>/`."""
 
 import argparse
+import fnmatch
 import json
 import shutil
 import subprocess
@@ -9,9 +10,10 @@ from importlib.metadata import version
 from pathlib import Path
 
 from vmonobench.arms import ARMS, Workspace
+from vmonobench.datasets import describe
 from vmonobench.image import CLAUDE_VERSION, Layout, dockerfile, seed_script
 from vmonobench.repos import materialize
-from vmonobench.tasks import Task, load_tasks
+from vmonobench.tasks import Task, load_roots
 
 BENCH = Path(__file__).resolve().parent.parent
 VERIFIER = Path(__file__).resolve().parent / "verifier"
@@ -92,8 +94,13 @@ def task_toml(task: Task, arm: str, workspace: Workspace) -> str:
     return text
 
 
-def provenance() -> dict[str, str]:
-    """The versions of everything a task image and its run are made from."""
+def provenance(data: dict[str, Path] | None = None) -> dict[str, str]:
+    """The versions of everything a task image and its run are made from.
+
+    `data` maps the name of each data directory the tasks came from, beyond
+    the benchmark's own, to its path; each is recorded as `data/<name>`, by
+    `datasets.describe`.
+    """
     described = subprocess.run(
         ["git", "describe", "--tags", "--always", "--dirty"], cwd=BENCH, capture_output=True, text=True, check=True
     )
@@ -101,25 +108,48 @@ def provenance() -> dict[str, str]:
         "vmono": described.stdout.strip(),
         "harbor": version("harbor"),
         "claude_code": CLAUDE_VERSION,
+        **{f"data/{name}": describe(root) for name, root in sorted((data or {}).items())},
     }
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--bench", type=Path, default=BENCH, help="directory holding tasks/ and fixtures/")
+    parser.add_argument(
+        "--bench", type=Path, default=BENCH, help="directory holding the built-in tasks/ and fixtures/, and build/"
+    )
+    parser.add_argument(
+        "--data",
+        type=Path,
+        action="append",
+        default=[],
+        help="a data directory holding more tasks/ and fixtures/; may be repeated",
+    )
+    parser.add_argument(
+        "--task", action="append", default=[], help="build only tasks whose name matches this glob; may be repeated"
+    )
     args = parser.parse_args(argv)
     build = args.bench / "build"
     vmono = build / "vmono"
     if not vmono.is_file():
         parser.error(f"{vmono} is missing: run `just bench-binary`")
-    if not (args.bench / "tasks").is_dir():
-        parser.error(f"there are no tasks under {args.bench / 'tasks'}")
-    tasks = load_tasks(args.bench / "tasks", args.bench / "fixtures")
+    data = {}
+    for root in args.data:
+        root = root.resolve()
+        if not root.is_dir():
+            parser.error(f"{root} is not a directory")
+        if root.name in data:
+            parser.error(f"two data directories are named {root.name}")
+        data[root.name] = root
+    tasks = load_roots([args.bench, *data.values()])
+    if args.task:
+        tasks = [t for t in tasks if any(fnmatch.fnmatchcase(t.id, glob) for glob in args.task)]
+    if not tasks:
+        parser.error("there are no tasks to build")
 
     out = build / "tasks"
     if out.exists():
         shutil.rmtree(out)
-    versions = provenance()
+    versions = provenance(data)
     for task in tasks:
         for arm in ARMS:
             write_task(task, arm, out, vmono, versions=versions)

@@ -100,14 +100,16 @@ bench-binary:
     CGO_ENABLED=0 GOOS=linux GOARCH={{ if arch() == "aarch64" { "arm64" } else { "amd64" } }} \
         go build -trimpath -ldflags "{{ldflags}}" -o bench/build/vmono {{pkg}}
 
-# Generate the benchmark's Harbor tasks into bench/build/ (needs uv)
+# Generate the benchmark's Harbor tasks into bench/build/ (needs uv); --data DIR and --task GLOB choose them
 [unix]
-bench-build: bench-binary
-    uv run --project bench python -m vmonobench.build
+[positional-arguments]
+bench-build *args: bench-binary
+    uv run --project bench python -m vmonobench.build "$@"
 
-# Check every benchmark task with Harbor's oracle and nop agents (needs Docker; calls no model)
+# Check the benchmark's tasks with Harbor's oracle and nop agents (needs Docker; calls no model); arguments go to bench-build
 [unix]
-bench-validate: bench-build
+[positional-arguments]
+bench-validate *args: (bench-build args)
     uv run --project bench python -m vmonobench.validate
 
 # Run a job from bench/jobs/ (smoke or pilot), which calls a model; more arguments go to harbor run
