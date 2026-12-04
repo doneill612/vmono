@@ -14,6 +14,7 @@ from vmonobench.datasets import describe, fetch, load_lock
 from vmonobench.image import CLAUDE_VERSION, Layout, dockerfile, python_paths, seed_script
 from vmonobench.repos import materialize
 from vmonobench.tasks import Task, load_roots
+from vmonobench.upstream import write as write_upstream
 
 BENCH = Path(__file__).resolve().parent.parent
 VERIFIER = Path(__file__).resolve().parent / "verifier"
@@ -68,7 +69,12 @@ def write_task(
     (root / "instruction.md").write_text(task.instruction)
     (root / "task.toml").write_text(task_toml(task, arm, workspace))
 
-    shutil.copytree(task.checks_dir, root / "tests")
+    if task.upstream:
+        write_upstream(task, root / "tests", root / "solution", cache)
+    else:
+        shutil.copytree(task.checks_dir, root / "tests")
+        shutil.copytree(task.solution_dir, root / "solution")
+        (root / "solution" / "solve.sh").chmod(0o755)
     for source in VERIFIER.glob("*.py"):
         shutil.copy(source, root / "tests" / source.name)
     spec = {
@@ -83,12 +89,11 @@ def write_task(
         "sources": layout.sources,
         "versions": versions or {},
     }
+    if task.upstream:
+        spec["upstream"] = {u.repo: {"tests": list(u.tests), "run": u.run} for u in task.upstream}
     (root / "tests" / "spec.json").write_text(json.dumps(spec, indent=2) + "\n")
     (root / "tests" / "test.sh").write_text(TEST_SH)
     (root / "tests" / "test.sh").chmod(0o755)
-
-    shutil.copytree(task.solution_dir, root / "solution")
-    (root / "solution" / "solve.sh").chmod(0o755)
     return root
 
 

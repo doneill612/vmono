@@ -250,3 +250,40 @@ solution/solve.sh    a reference solution, committing on $BENCH_BRANCH
 The check and the solution find the repos through `REPO_<NAME>` variables. The
 tests solve every task and leave it alone; `just bench-validate` does the same
 in containers, in every arm. Both must pass before a task is used.
+
+### Tasks from upstream commits
+
+A task on real repositories can be checked by the project's own tests instead.
+It takes a change made upstream across several repos, such as a pair of pull
+requests, and asks for it again. Its `task.toml` has no `changes`, and its
+directory has no `checks/` or `solution/`. Each repo the change touches gets a
+table:
+
+```toml
+[upstream.<repo>]           an active repo of the fixture, pinned with git and rev
+gold  = "<commit>"          the upstream commit that made the change, after rev
+tests = ["tests/test_x.py"] files or directories, taken as they are at gold
+run   = "python -m pytest tests/test_x.py"   passes only once the change is made
+```
+
+The build fetches each gold commit to the build machine and writes two things
+from it, neither of which reaches the image:
+
+- The listed paths at gold become the hidden tests. Harbor uploads them only to
+  score a trial.
+- Everything else that changed from `rev` to gold becomes the reference
+  solution: one patch per repo, applied and committed by a generated
+  `solve.sh`.
+
+Scoring copies each target repo as the agent left it, without `.git`, and
+replaces the listed paths with their gold versions. It then runs `run` at the
+top of each copy, with the copies' `import_path`s first on `PYTHONPATH`.
+`repo_<name>` is 1 when that repo's command passes, and `reward` is 1 only when
+every one does. Each command's output is kept with the trial, in
+`verifier/<repo>.log`.
+
+Validation stands in for a list of expected tests. `oracle` must pass every
+repo, and `nop` must fail every repo, so each repo has tests that fail before
+the change. If a test fails at gold for reasons unrelated to the change, such
+as the container lacking something, deselect it in `run` and say why in a
+comment in `task.toml`.

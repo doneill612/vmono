@@ -1,7 +1,8 @@
 """Scores a finished trial and writes its reward file.
 
 Runs in the task container as `python3 score.py`, next to `discipline.py`,
-`spec.json` and the task's `check.py`. The repos are found through
+`spec.json`, and either the task's `check.py` or, for an upstream task,
+`upstream_check.py` and the hidden tests. The repos are found through
 `REPO_<NAME>` variables.
 """
 
@@ -12,6 +13,7 @@ import sys
 from pathlib import Path
 
 import discipline
+import upstream_check
 
 HERE = Path(__file__).resolve().parent
 
@@ -27,7 +29,12 @@ def main(reward: Path = Path("/logs/verifier/reward.json")) -> None:
     paths = {name: os.environ["REPO_" + name.upper().replace("-", "_")] for name in spec["repos"]}
     # Git state is read first: running the check may leave files behind.
     kept = discipline.judge(spec, paths)
-    result = {"reward": int(functional(HERE / "check.py")), **kept}
+    if "upstream" in spec:
+        # The task passes only if every target repo passes its upstream tests.
+        repos = upstream_check.check(spec, paths, HERE / "upstream", reward.parent)
+        result = {"reward": int(all(repos.values())), **kept, **repos}
+    else:
+        result = {"reward": int(functional(HERE / "check.py")), **kept}
     reward.parent.mkdir(parents=True, exist_ok=True)
     reward.write_text(json.dumps(result) + "\n")
     # Kept with the trial: the commits it started from and the versions it ran.

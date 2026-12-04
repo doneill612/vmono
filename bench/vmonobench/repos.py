@@ -27,7 +27,7 @@ def materialize(repo: Repo, dest: Path, cache: Path | None = None) -> str:
     through `cached`, so each one is downloaded once per build machine.
     """
     with tempfile.TemporaryDirectory() as tmp:
-        env = _clean_env(Path(tmp))
+        env = clean_env(Path(tmp))
         _git(env, "init", "-q", "--bare", "-b", "main", str(dest))
         if repo.git is not None:
             source = _url(cached(repo.git, repo.rev, cache)) if cache else _url(repo.git)
@@ -53,7 +53,7 @@ def cached(url: str, rev: str, cache: Path) -> Path:
     """
     store = cache / (hashlib.sha256(url.encode()).hexdigest()[:16] + ".git")
     with tempfile.TemporaryDirectory() as tmp:
-        env = _clean_env(Path(tmp))
+        env = clean_env(Path(tmp))
         if not (store / "HEAD").is_file():
             _git(env, "init", "-q", "--bare", str(store))
         if not _has(env, store, rev):
@@ -75,7 +75,7 @@ def _url(location: str | Path) -> str:
     return path.resolve().as_uri() if path.is_absolute() and path.exists() else str(location)
 
 
-def _clean_env(home: Path) -> dict[str, str]:
+def clean_env(home: Path) -> dict[str, str]:
     """An environment in which git sees none of this machine's configuration,
     global ignore rules or `GIT_*` variables."""
     name, email = AUTHOR
