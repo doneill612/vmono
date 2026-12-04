@@ -61,6 +61,13 @@ def test_the_dockerfile_removes_the_setup_inputs():
     assert text.endswith('ENV A="b"\nWORKDIR /work\n')
 
 
+def test_requirements_are_installed_from_wheels_without_dependencies():
+    assert "requirements" not in dockerfile("/work")
+    text = dockerfile("/work", requirements=True)
+    assert "--no-deps --only-binary=:all: -r /tmp/requirements.txt" in text
+    assert text.index("claude --version") < text.index("pip install") < text.index("setup.sh")
+
+
 def test_the_agent_download_is_retried_and_then_checked():
     text = dockerfile("/work")
     assert "for attempt in 1 2 3 4 5" in text

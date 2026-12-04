@@ -11,7 +11,7 @@ from pathlib import Path
 
 from vmonobench.arms import ARMS, Workspace
 from vmonobench.datasets import describe, fetch, load_lock
-from vmonobench.image import CLAUDE_VERSION, Layout, dockerfile, seed_script
+from vmonobench.image import CLAUDE_VERSION, Layout, dockerfile, python_paths, seed_script
 from vmonobench.repos import materialize
 from vmonobench.tasks import Task, load_roots
 
@@ -54,12 +54,16 @@ def write_task(
     context = environment / "workspace"
     (context / "seed").mkdir(parents=True)
     commits = {r.name: materialize(r, context / "seed" / f"{r.name}.git", cache) for r in task.fixture.repos}
-    (context / "setup.sh").write_text(seed_script(task.fixture, layout) + workspace.setup)
+    setup = seed_script(task.fixture, layout) + workspace.setup + python_paths(task.fixture, workspace.repos, layout)
+    (context / "setup.sh").write_text(setup)
     for name, text in workspace.files.items():
         (context / name).write_text(text)
     for tool in workspace.tools:
         shutil.copy(vmono if tool == "vmono" else Path(tool), environment / tool)
-    (environment / "Dockerfile").write_text(dockerfile(workspace.workdir, workspace.tools, workspace.env))
+    if task.fixture.requirements:
+        (environment / "requirements.txt").write_text("\n".join(task.fixture.requirements) + "\n")
+    image = dockerfile(workspace.workdir, workspace.tools, workspace.env, bool(task.fixture.requirements))
+    (environment / "Dockerfile").write_text(image)
 
     (root / "instruction.md").write_text(task.instruction)
     (root / "task.toml").write_text(task_toml(task, arm, workspace))
@@ -70,7 +74,10 @@ def write_task(
     spec = {
         "family": task.family,
         "fixture": task.fixture.name,
-        "repos": {r.name: {"mode": r.mode, "base": commits[r.name]} for r in task.fixture.repos},
+        "repos": {
+            r.name: {"mode": r.mode, "base": commits[r.name], **({"import_path": r.import_path} if r.import_path else {})}
+            for r in task.fixture.repos
+        },
         "changes": list(task.changes),
         "remotes": layout.remotes,
         "sources": layout.sources,

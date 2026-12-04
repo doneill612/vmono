@@ -208,11 +208,14 @@ read-only interface contract, `spec`.
 
 ## Adding a fixture
 
-A fixture is a directory under `fixtures/`, and its name is the package's name:
+A fixture is a directory under `fixtures/`, in this repository or a data
+repository, and its name is the package's name:
 
 ```
 fixture.toml            one [[repos]] per repo: name, mode (active or reference), role,
-                        and either path (plain files) or git with rev (a full commit hash)
+                        and either path (plain files) or git with rev (a full commit hash);
+                        import_path (optional) is where Python imports the repo from: src, or .
+requirements.txt        third-party Python distributions, one name==version per line (optional)
 package/purpose.md      handed to vmono
 package/context.md      handed to vmono (optional)
 package/notes.md        one note per "- " line (optional)
@@ -223,6 +226,14 @@ A `git` repo is fetched at `rev` alone, with no history before or after it,
 so the agent cannot read the project's past or future from it. Fetched
 commits are kept in `build/cache/git/` and reused by later builds. Write the
 hand-written file yourself, with the same facts as the package text.
+
+Python code is set up the same way in every arm. Repos with an `import_path`
+are listed in a `.pth` file in the image's `site-packages`, so each imports the
+others from wherever the arm put them, and no repo gets a file it would not
+otherwise have. `requirements.txt` is installed from wheels only and without
+dependencies, so it must list every one, and pip never installs a released
+copy of a repo the fixture holds. Use pure-Python wheels, so the image builds
+on both amd64 and arm64.
 
 ## Adding a task
 

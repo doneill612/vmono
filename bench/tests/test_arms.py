@@ -1,8 +1,10 @@
 import os
+
+import pytest
 from pathlib import Path
 
 from helpers import build_workspace, isolated_env, run
-from vmonobench.arms import bare, handwritten, vmono
+from vmonobench.arms import ARMS, bare, handwritten, vmono
 from vmonobench.tasks import load_task
 
 
@@ -60,3 +62,16 @@ def test_a_session_builds_from_repos_fetched_without_history(task_dir, vmono_bin
     assert run(f"git -C {api} branch --show-current", env) == "request-work"
     assert run(f"git -C {api} rev-list --count HEAD", env) == "1"
     assert run(f"git -C {layout.sources}/api rev-list --count HEAD", env) == "1"
+
+
+@pytest.mark.parametrize("arm", list(ARMS))
+def test_repos_with_an_import_path_are_importable_and_left_clean(task_dir, arm, vmono_bin, tmp_path):
+    toml = task_dir.parent.parent / "fixtures" / "shop" / "fixture.toml"
+    toml.write_text(toml.read_text().replace('path = "repos/api"', 'path = "repos/api"\nimport_path = "."'))
+    task = load_task(task_dir, task_dir.parent.parent / "fixtures")
+
+    path = f"{vmono_bin}:{os.environ['PATH']}"
+    ws, layout, env, _ = build_workspace(task, ARMS[arm], tmp_path, env={"PATH": path})
+    probe = f"import site; site.addsitedir({layout.site!r}); import api; print(api.__file__)"
+    assert run(f"python3 -B -c {probe!r}", env, cwd=tmp_path) == f"{ws.repos['api']}/api.py"
+    assert run(f"git -C {ws.repos['api']} status --porcelain --untracked-files=all", env) == ""

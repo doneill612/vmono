@@ -1,5 +1,6 @@
 """The part of a task image that is the same in every arm."""
 
+import posixpath
 import shlex
 from dataclasses import dataclass
 
@@ -20,10 +21,16 @@ built: what one arm is told must not be readable from another."""
 @dataclass(frozen=True)
 class Layout:
     """Where things live in an image. Tests set `root` to build a workspace
-    outside a container."""
+    outside a container, and `site` to keep it out of this machine's Python.
+
+    `site` is the directory Python reads `.pth` files from; empty means the
+    image's own `site-packages`, asked of its `python3` when the image is
+    built.
+    """
 
     root: str = ""
     context: str = CONTEXT_DIR
+    site: str = ""
 
     @property
     def remotes(self) -> str:
@@ -62,12 +69,36 @@ def seed_script(fixture: Fixture, layout: Layout = Layout()) -> str:
     return "\n".join(lines) + "\n"
 
 
-def dockerfile(workdir: str, tools: tuple[str, ...] = (), env: dict[str, str] | None = None) -> str:
+PTH = "bench-workspace.pth"
+"""The file that makes the workspace's repos importable."""
+
+
+def python_paths(fixture: Fixture, repos: dict[str, str], layout: Layout = Layout()) -> str:
+    """Shell that makes every repo with an `import_path` importable, from
+    wherever the arm put it, by listing those directories in a `.pth` file.
+
+    The file lies outside the repos, so it changes nothing an agent commits,
+    and it is the same mechanism in every arm. Python reads `.pth` entries
+    after `PYTHONPATH`, which lets the verifier put its own copies first.
+    """
+    paths = [posixpath.normpath(f"{repos[r.name]}/{r.import_path}") for r in fixture.repos if r.import_path]
+    if not paths:
+        return ""
+    site = shlex.quote(layout.site) if layout.site else '"$(python3 -c \'import sysconfig; print(sysconfig.get_path("purelib"))\')"'
+    return f"site={site}\nmkdir -p \"$site\"\nprintf '%s\\n' {shlex.join(paths)} > \"$site/{PTH}\"\n"
+
+
+def dockerfile(
+    workdir: str, tools: tuple[str, ...] = (), env: dict[str, str] | None = None, requirements: bool = False
+) -> str:
     """A task image's Dockerfile.
 
     The build context holds `workspace/`, whose `setup.sh` builds the arm's
     workspace. `tools` are files in the build context installed into
     `/usr/local/bin`; `env` is set for the agent, the solution and the verifier.
+    With `requirements`, the build context's `requirements.txt` is installed
+    without dependencies and from wheels only, so the image builds the same on
+    every architecture the base image has.
     """
     lines = [
         f"FROM {BASE_IMAGE}",
@@ -83,6 +114,16 @@ def dockerfile(workdir: str, tools: tuple[str, ...] = (), env: dict[str, str] | 
         "        sleep $((attempt * 5)); \\",
         "    done && rm -f /tmp/claude.sh && /root/.local/bin/claude --version",
         "ENV PATH=/root/.local/bin:$PATH",
+        *(
+            [
+                "COPY requirements.txt /tmp/requirements.txt",
+                "RUN pip install --no-cache-dir --root-user-action=ignore --disable-pip-version-check \\",
+                "        --no-deps --only-binary=:all: -r /tmp/requirements.txt \\",
+                "    && rm /tmp/requirements.txt",
+            ]
+            if requirements
+            else []
+        ),
         *(f"COPY --chmod=755 {tool} /usr/local/bin/{tool}" for tool in tools),
         f"COPY workspace {CONTEXT_DIR}",
         f"RUN bash {CONTEXT_DIR}/setup.sh && rm -rf {CONTEXT_DIR}",
