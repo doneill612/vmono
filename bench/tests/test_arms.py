@@ -1,8 +1,9 @@
 import os
 from pathlib import Path
 
-from helpers import build_workspace, run
+from helpers import build_workspace, isolated_env, run
 from vmonobench.arms import bare, handwritten, vmono
+from vmonobench.tasks import load_task
 
 
 def test_bare_clones_every_repo_and_adds_nothing(task, tmp_path):
@@ -34,3 +35,28 @@ def test_vmono_builds_a_session_with_the_package_text(task, vmono_bin, tmp_path)
     for text in (task.fixture.purpose, task.fixture.context, "The service.", "Field definitions.", *task.fixture.notes):
         assert text.strip() in agents
     assert ws.env["VMONO_ROOT"] == ws.workdir
+
+
+def test_a_session_builds_from_repos_fetched_without_history(task_dir, vmono_bin, tmp_path):
+    """Real fixtures arrive as one commit with no parents; vmono must make its
+    worktrees from them all the same."""
+    home = isolated_env(tmp_path / "home")
+    upstream = tmp_path / "upstream"
+    commit = "git -c user.name=a -c user.email=a@example.com commit -q -m"
+    run(
+        f"git init -q -b main {upstream} && cd {upstream} && printf 'def handle():\\n    return 1\\n' > api.py"
+        f" && git add -A && {commit} one && echo '# two' >> api.py && {commit} two -a",
+        home,
+    )
+    pinned = run(f"git -C {upstream} rev-parse HEAD", home)
+    toml = task_dir.parent.parent / "fixtures" / "shop" / "fixture.toml"
+    toml.write_text(toml.read_text().replace('path = "repos/api"', f'git = "{upstream}"\nrev = "{pinned}"'))
+    task = load_task(task_dir, task_dir.parent.parent / "fixtures")
+
+    path = f"{vmono_bin}:{os.environ['PATH']}"
+    ws, layout, env, commits = build_workspace(task, vmono, tmp_path, env={"PATH": path})
+    api = ws.repos["api"]
+    assert commits["api"] == pinned
+    assert run(f"git -C {api} branch --show-current", env) == "request-work"
+    assert run(f"git -C {api} rev-list --count HEAD", env) == "1"
+    assert run(f"git -C {layout.sources}/api rev-list --count HEAD", env) == "1"

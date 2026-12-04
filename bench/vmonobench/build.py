@@ -30,13 +30,20 @@ def repo_variable(name: str) -> str:
 
 
 def write_task(
-    task: Task, arm: str, out: Path, vmono: Path, layout: Layout = Layout(), versions: dict | None = None
+    task: Task,
+    arm: str,
+    out: Path,
+    vmono: Path,
+    layout: Layout = Layout(),
+    versions: dict | None = None,
+    cache: Path | None = None,
 ) -> Path:
     """Write the Harbor task for `task` in `arm` under `out` and return it.
 
     `vmono` is the binary installed into images whose arm asks for it.
     `versions`, from `provenance`, is kept in the task's `spec.json`, which
-    every trial copies into its results.
+    every trial copies into its results. `cache` is where pinned git repos
+    are kept between tasks, as described by `repos.cached`.
     """
     workspace = ARMS[arm](task, layout)
     root = out / arm / task.id
@@ -46,7 +53,7 @@ def write_task(
     environment = root / "environment"
     context = environment / "workspace"
     (context / "seed").mkdir(parents=True)
-    commits = {r.name: materialize(r, context / "seed" / f"{r.name}.git") for r in task.fixture.repos}
+    commits = {r.name: materialize(r, context / "seed" / f"{r.name}.git", cache) for r in task.fixture.repos}
     (context / "setup.sh").write_text(seed_script(task.fixture, layout) + workspace.setup)
     for name, text in workspace.files.items():
         (context / name).write_text(text)
@@ -157,7 +164,7 @@ def main(argv: list[str] | None = None) -> None:
     versions = provenance(data)
     for task in tasks:
         for arm in ARMS:
-            write_task(task, arm, out, vmono, versions=versions)
+            write_task(task, arm, out, vmono, versions=versions, cache=build / "cache" / "git")
     print(f"wrote {len(tasks)} tasks for {len(ARMS)} arms under {out}")
 
 

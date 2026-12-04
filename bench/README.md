@@ -219,7 +219,9 @@ package/notes.md        one note per "- " line (optional)
 handwritten/AGENTS.md   the hand-rolled arm's context file; {branch} is the task's session
 ```
 
-A `git` repo is fetched at `rev`, with no history after it. Write the
+A `git` repo is fetched at `rev` alone, with no history before or after it,
+so the agent cannot read the project's past or future from it. Fetched
+commits are kept in `build/cache/git/` and reused by later builds. Write the
 hand-written file yourself, with the same facts as the package text.
 
 ## Adding a task
