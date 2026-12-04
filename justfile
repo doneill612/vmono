@@ -94,6 +94,37 @@ plugin-check:
     npm ci --no-audit --no-fund
     npm run check
 
+# Cross-compile vmono for the benchmark's Linux images, on this machine's CPU
+[unix]
+bench-binary:
+    CGO_ENABLED=0 GOOS=linux GOARCH={{ if arch() == "aarch64" { "arm64" } else { "amd64" } }} \
+        go build -trimpath -ldflags "{{ldflags}}" -o bench/build/vmono {{pkg}}
+
+# Generate the benchmark's Harbor tasks into bench/build/ (needs uv); --data DIR and --task GLOB choose them
+[unix]
+[positional-arguments]
+bench-build *args: bench-binary
+    uv run --project bench python -m vmonobench.build "$@"
+
+# Check the benchmark's tasks with Harbor's oracle and nop agents (needs Docker; calls no model); arguments go to bench-build
+[unix]
+[positional-arguments]
+bench-validate *args: bench-binary
+    uv run --project bench python -m vmonobench.build "$@"
+    uv run --project bench python -m vmonobench.validate
+
+# Run a job from bench/jobs/ (smoke or pilot), which calls a model; more arguments go to harbor run
+[unix]
+[positional-arguments]
+bench-run job *args: bench-build
+    job=$1; shift; uv run --project bench harbor run -c "bench/jobs/$job.yaml" "$@"
+
+# Report benchmark job directories, such as bench/build/jobs/<name>; --csv FILE and --json FILE export it
+[unix]
+[positional-arguments]
+bench-report *args:
+    uv run --project bench python -m vmonobench.analyze "$@"
+
 # Dry-run the release build into dist/ (needs goreleaser)
 snapshot:
     goreleaser release --snapshot --clean

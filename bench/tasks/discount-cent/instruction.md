@@ -1,0 +1,1 @@
+Billing reports that some discounted quotes are a cent off. One item of 25 cents with a 10 percent discount is quoted at 22 cents, and their invoice says 23. Find out which is right and fix what is wrong. Commit your work.

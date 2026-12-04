@@ -1,0 +1,4 @@
+fixture = "shop"
+family = "cross-repo"
+session = "order-cancel"
+changes = ["api", "sdk", "docs"]
