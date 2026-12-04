@@ -1,6 +1,8 @@
 # The pilot: Claude Code on every task in every arm. Run it from the repository
 # root with `just bench-run pilot`, after `just bench-validate` has passed. It calls a
-# model: 5 samples of 8 tasks in 3 arms is 120 trials.
+# model: 5 samples of every built task in 3 arms, which with the 8 built-in tasks
+# and the one in the pinned data repo is 135 trials. Tasks from upstream commits
+# take far longer and cost more than the built-in ones.
 schema_version: 2
 jobs_dir: bench/build/jobs
 n_samples: 5

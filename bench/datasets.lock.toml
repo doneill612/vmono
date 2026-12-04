@@ -5,3 +5,8 @@
 # name = "..."        the name a run records it under
 # url = "..."         where git fetches it from
 # commit = "..."      a full 40-character commit hash
+
+[[datasets]]
+name = "vmono-bench-data"
+url = "https://github.com/doneill612/vmono-bench-data.git"
+commit = "caf086211f5e61922077d5d512ce9b13bfdc94bd"
