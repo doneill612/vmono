@@ -43,6 +43,12 @@ class Record:
         return int(self.rewards.get("reward") == 1)
 
     @property
+    def repos(self) -> dict[str, int]:
+        """For a task checked by upstream tests, whether each target repo
+        passed its own, by repo name."""
+        return {key.removeprefix("repo_"): int(v == 1) for key, v in self.rewards.items() if key.startswith("repo_")}
+
+    @property
     def passed_cleanly(self) -> int:
         """Passed, and kept every discipline key."""
         return int(all(self.rewards.get(key) == 1 for key in KEYS))
@@ -168,19 +174,22 @@ def report(jobs: list[Path]) -> dict:
             family: {arm: _rate(r.passed for r in records if (r.family, r.arm) == (family, arm)) for arm in arms}
             for family in sorted({r.family for r in records})
         },
-        "tasks": {
-            task: {
-                arm: {
-                    "trials": sum((r.task, r.arm) == (task, arm) for r in records),
-                    "passed": sum(r.passed for r in records if (r.task, r.arm) == (task, arm)),
-                }
-                for arm in arms
-            }
-            for task in tasks
-        },
+        "tasks": {task: {arm: _task_arm([r for r in records if (r.task, r.arm) == (task, arm)]) for arm in arms}
+                  for task in tasks},
         "comparisons": comparisons,
         "warnings": warnings,
     }
+
+
+def _task_arm(records: list[Record]) -> dict:
+    """Trials and passes of one task in one arm. A task checked by upstream
+    tests also counts the passes of each target repo, which shows the side
+    that failed."""
+    found = {"trials": len(records), "passed": sum(r.passed for r in records)}
+    repos = sorted({name for r in records for name in r.repos})
+    if repos:
+        found["repos"] = {name: sum(r.repos.get(name, 0) for r in records) for name in repos}
+    return found
 
 
 def render(data: dict) -> str:
@@ -210,6 +219,13 @@ def render(data: dict) -> str:
         ["task", *arms],
         [[t, *(f"{v[a]['passed']}/{v[a]['trials']}" for a in arms)] for t, v in data["tasks"].items()],
     )
+    by_repo = [
+        [f"{t} / {repo}", *(f"{v[a].get('repos', {}).get(repo, 0)}/{v[a]['trials']}" for a in arms)]
+        for t, v in data["tasks"].items()
+        for repo in sorted({repo for a in arms for repo in v[a].get("repos", {})})
+    ]
+    if by_repo:
+        out += ["", "## Passed by repo", "", *_table(["task / repo", *arms], by_repo)]
     others = [c for c in data["comparisons"] if c not in headline]
     if others:
         out += ["", "## Other comparisons", "", *(_sentence(c) for c in others)]
@@ -222,13 +238,15 @@ def write_csv(path: Path, jobs: list[Path]) -> None:
     """One row per trial with a verdict."""
     records = [record(t) for job in jobs for t in load_trials(job) if t.rewards]
     effort_fields = list(asdict(Effort()))
-    header = ["task", "arm", "family", *KEYS, "seconds", *effort_fields, *(f"before_edit_{f}" for f in effort_fields)]
+    repos = sorted({f"repo_{name}" for r in records for name in r.repos})
+    header = ["task", "arm", "family", *KEYS, *repos, "seconds", *effort_fields]
+    header += [f"before_edit_{f}" for f in effort_fields]
     with path.open("w", newline="") as file:
         writer = csv.DictWriter(file, header)
         writer.writeheader()
         for r in records:
             row = {"task": r.task, "arm": r.arm, "family": r.family, "seconds": r.seconds}
-            row |= {key: r.rewards.get(key) for key in KEYS}
+            row |= {key: r.rewards.get(key) for key in (*KEYS, *repos)}
             row |= asdict(r.total) if r.total else {}
             row |= {f"before_edit_{k}": v for k, v in asdict(r.before_edit).items()} if r.before_edit else {}
             writer.writerow(row)

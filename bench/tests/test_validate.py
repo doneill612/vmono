@@ -3,7 +3,7 @@ import json
 import pytest
 
 from vmonobench.results import load_trials
-from vmonobench.validate import EXPECTED, problems
+from vmonobench.validate import EXPECTED, expected, problems
 
 
 def write(job, name, rewards=None, error=None):
@@ -61,13 +61,21 @@ def test_an_agent_that_failed_on_its_own_keeps_its_verdict(tmp_path):
 def test_expected_results_are_no_problem(tmp_path):
     for agent, rewards in EXPECTED.items():
         write(tmp_path / agent, "vmono-bench/a--bare", rewards)
-        assert problems(agent, "bare", ["a"], load_trials(tmp_path / agent)) == []
+        assert problems(agent, "bare", {"a": ()}, load_trials(tmp_path / agent)) == []
 
 
 def test_reports_wrong_missing_and_failed_trials(tmp_path):
     write(tmp_path, "vmono-bench/a--bare", EXPECTED["oracle"])
     write(tmp_path, "vmono-bench/b--bare", error="BuildError")
-    found = problems("nop", "bare", ["a", "b", "c"], load_trials(tmp_path))
+    found = problems("nop", "bare", {"a": (), "b": (), "c": ()}, load_trials(tmp_path))
     assert "nop bare a: reward is 1, want 0" in found
     assert any(line.startswith("nop bare b: no verdict (BuildError)") for line in found)
     assert "nop bare c: no trial" in found
+
+
+def test_every_upstream_repo_must_pass_with_oracle_and_fail_with_nop(tmp_path):
+    assert expected("oracle", ("lib", "app"))["repo_app"] == 1
+    assert expected("nop", ("lib", "app"))["repo_app"] == 0
+    write(tmp_path, "vmono-bench/a--bare", {**EXPECTED["nop"], "repo_lib": 0, "repo_app": 1})
+    found = problems("nop", "bare", {"a": ("lib", "app")}, load_trials(tmp_path))
+    assert found == ["nop bare a: repo_app is 1, want 0"]

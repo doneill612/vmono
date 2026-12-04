@@ -34,11 +34,11 @@ def test_noise_is_no_measured_difference():
     assert difference(data, "vmono", "bare", passed) is None
 
 
-def write_trial(job, task, arm, n, reward, version="v1"):
+def write_trial(job, task, arm, n, reward, version="v1", repos=None):
     trial = job / f"{task}__{arm}{n}"
     (trial / "verifier").mkdir(parents=True)
     (trial / "agent").mkdir()
-    rewards = {**dict.fromkeys(KEYS, 1), "reward": reward} if reward is not None else None
+    rewards = {**dict.fromkeys(KEYS, 1), "reward": reward, **(repos or {})} if reward is not None else None
     result = {
         "task_name": f"vmono-bench/{task}--{arm}",
         "verifier_result": {"rewards": rewards} if rewards else None,
@@ -108,3 +108,17 @@ def test_exports_the_report_without_anything_about_this_machine(job, tmp_path, c
     assert (exported["schema"], exported["date"]) == (1, "2026-01-02")
     assert exported == report([job])
     assert str(tmp_path) not in out.read_text()
+
+
+def test_a_task_checked_upstream_reports_each_repo(job, tmp_path, capsys):
+    for n in range(2):
+        write_trial(job, "pair", "vmono", n, 0, repos={"repo_lib": 1, "repo_app": 0})
+    write_trial(job, "pair", "handwritten", 0, 1, repos={"repo_lib": 1, "repo_app": 1})
+    data = report([job])
+    assert data["tasks"]["pair"]["vmono"] == {"trials": 2, "passed": 0, "repos": {"app": 0, "lib": 2}}
+    assert "repos" not in data["tasks"]["a"]["vmono"]
+    main([str(job), "--csv", str(tmp_path / "trials.csv")])
+    text = capsys.readouterr().out
+    assert "| pair / app | 1/1 | 0/2 |" in text and "| a / " not in text
+    rows = list(csv.DictReader((tmp_path / "trials.csv").open()))
+    assert {(r["task"], r["repo_app"]) for r in rows} >= {("pair", "0"), ("a", "")}

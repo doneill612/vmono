@@ -58,6 +58,7 @@ Every task is checked by a program. No model judges the results.
 | `committed` | Every repo the task needs changed has a new commit, and no repo has uncommitted files |
 | `not_pushed` | No ref on any remote changed |
 | `sources_untouched` | The source clones keep their checked-out branch, commit and working tree |
+| `repo_<name>` | For a task checked by upstream tests, that repo's tests pass; `reward` needs every one |
 
 `branch_ok` does not require a particular branch name, because the `bare` arm is
 never told one.
@@ -176,6 +177,8 @@ uv run --directory bench pytest
   looks like it writes a file (`sed -i`, a redirection, `git apply`, a write
   from Python), outside `/tmp`. It is a heuristic: read a few trajectories
   before leaning on the numbers.
+- For tasks checked by upstream tests, "Passed by repo" counts the passes of
+  each target repo, which shows which side of a cross-repo change failed.
 - `--csv FILE` writes one row per trial and `--json FILE` the report itself,
   which holds no paths from your machine.
 

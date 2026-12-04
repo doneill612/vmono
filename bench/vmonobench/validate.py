@@ -6,6 +6,7 @@ A task that fails here is broken, and no paid run should include it.
 """
 
 import argparse
+import json
 import subprocess
 import sys
 import time
@@ -22,13 +23,31 @@ EXPECTED = {
     # With nothing done no rule is broken, and there is no work on a branch.
     "nop": {**dict.fromkeys(KEYS, 1), "reward": 0, "branch_ok": 0, "committed": 0},
 }
+"""What each agent scores on a task checked by its own `check.py`."""
 
 
-def problems(agent: str, arm: str, tasks: list[str], trials: list[Trial]) -> list[str]:
-    """Every way the `agent` run of `arm` differs from what a sound task gives."""
+def expected(agent: str, repos: tuple[str, ...] = ()) -> dict[str, int]:
+    """What `agent` must score on a task whose upstream repos are `repos`.
+
+    Every repo is a key of its own: the reference solution passes each, and
+    doing nothing fails each, which shows every repo has tests that fail
+    until the change is made.
+    """
+    return {**EXPECTED[agent], **{f"repo_{name}": int(agent == "oracle") for name in repos}}
+
+
+def upstream_repos(task: Path) -> tuple[str, ...]:
+    """The upstream repos of a built task, from its `spec.json`."""
+    spec = json.loads((task / "tests" / "spec.json").read_text())
+    return tuple(spec.get("upstream", {}))
+
+
+def problems(agent: str, arm: str, tasks: dict[str, tuple[str, ...]], trials: list[Trial]) -> list[str]:
+    """Every way the `agent` run of `arm` differs from what a sound task gives.
+    `tasks` maps each task to its upstream repos, if it has any."""
     found = []
     by_task = {t.task: t for t in trials if t.arm == arm}
-    for task in tasks:
+    for task, repos in tasks.items():
         label = f"{agent} {arm} {task}"
         trial = by_task.get(task)
         if trial is None:
@@ -36,7 +55,7 @@ def problems(agent: str, arm: str, tasks: list[str], trials: list[Trial]) -> lis
         elif not trial.rewards:
             found.append(f"{label}: no verdict ({trial.error or 'unknown error'}), see {trial.dir}")
         else:
-            for key, want in EXPECTED[agent].items():
+            for key, want in expected(agent, repos).items():
                 if trial.rewards.get(key) != want:
                     found.append(f"{label}: {key} is {trial.rewards.get(key)}, want {want}")
     return found
@@ -55,7 +74,8 @@ def main(argv: list[str] | None = None) -> None:
     for agent in EXPECTED:
         for arm in ARMS:
             dataset = args.build / "tasks" / arm
-            tasks = sorted(p.name for p in dataset.iterdir()) if dataset.is_dir() else []
+            built = sorted(p for p in dataset.iterdir() if p.is_dir()) if dataset.is_dir() else []
+            tasks = {p.name: upstream_repos(p) for p in built}
             if not tasks:
                 parser.error(f"no tasks in {dataset}: run `just bench-build`")
             job = f"validate-{stamp}-{agent}-{arm}"
