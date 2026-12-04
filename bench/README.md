@@ -109,7 +109,7 @@ Linux. From the repository root:
 
 ```sh
 just bench-validate        # build the tasks and check them with oracle and nop; calls no model
-export ANTHROPIC_API_KEY=...   # or CLAUDE_CODE_OAUTH_TOKEN
+export ANTHROPIC_API_KEY=...   # or use a subscription, below
 just bench-run smoke       # one task once in every arm: 3 trials
 just bench-report bench/build/jobs/<job>
 just bench-run pilot       # 5 samples of every task in every arm: 120 trials
@@ -118,6 +118,32 @@ just bench-run pilot       # 5 samples of every task in every arm: 120 trials
 `bench-run` calls a model and costs money or subscription usage. Run the smoke
 job first and read its cost in the report. Arguments after the job's name go to
 `harbor run`, for example `-n 6` for more trials at once.
+
+### On a Claude subscription
+
+A Pro or higher plan can pay for runs instead of an API key. Make a token once,
+in your own terminal, and give it to the run:
+
+```sh
+claude setup-token                      # opens the browser and prints a token, valid for a year
+read -rs CLAUDE_CODE_OAUTH_TOKEN        # paste it; it stays out of your shell history
+export CLAUDE_CODE_OAUTH_TOKEN
+unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN   # a key, if set, is used instead of the token
+just bench-run smoke
+```
+
+Runs draw on the same limits as your other Claude use. With usage credits turned
+off in your account's usage settings they stop at those limits; with them on,
+they carry on and are billed. The token is in each trial container's
+environment, where the agent could read it, so only run fixtures you trust.
+
+A trial cut off by a limit has no verdict. Once the limit resets, rerun just
+those, without rebuilding the tasks in between:
+
+```sh
+uv run --project bench harbor job resume -p bench/build/jobs/<job> \
+    -f ApiRateLimitError -f ApiUsageLimitError
+```
 
 The benchmark's own tests run on this machine, without Docker or a model:
 
@@ -129,9 +155,10 @@ uv run --directory bench pytest
 
 - The 95% interval comes from resampling tasks, and then each drawn task's
   trials in each arm, 10,000 times with a fixed seed.
-- A trial without a verdict, such as a failed image build, is left out and
-  listed under the warnings, as are tasks with too few samples and trials that
-  ran different versions.
+- A trial without a verdict is left out and listed under the warnings: a failed
+  image build, or an agent the model provider cut off with a usage limit, a
+  refused credential or a server error. The warnings also name tasks with too
+  few samples and trials that ran different versions.
 - The first edit is the first call of an edit tool, or a shell command that
   looks like it writes a file (`sed -i`, a redirection, `git apply`, a write
   from Python), outside `/tmp`. It is a heuristic: read a few trajectories
