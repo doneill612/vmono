@@ -113,12 +113,16 @@ just bench-validate        # build the tasks and check them with oracle and nop;
 export ANTHROPIC_API_KEY=...   # or use a subscription, below
 just bench-run smoke       # one task once in every arm: 3 trials
 just bench-report bench/build/jobs/<job>
-just bench-run pilot       # 5 samples of every task in every arm: 120 trials
+just bench-run pilot       # 5 samples of every task in every arm: 135 trials
 ```
 
 Tasks beyond the built-in ones come from data repositories pinned in
 `datasets.lock.toml`, each by URL and full commit hash. A build fetches each
 one at that commit, without history, into `build/datasets/<name>@<commit>`.
+The benchmarking system lives here; what it is run against lives there. The
+first is [vmono-bench-data](https://github.com/doneill612/vmono-bench-data).
+To move to a newer commit of it, validate the new commit with `--data` on a
+checkout, then change `commit` in the lock file in a commit of its own.
 
 `bench-build` and `bench-validate` take `--data DIR`, a data directory with
 more `fixtures/` and `tasks/` used instead of the locked ones (a checkout of a
@@ -186,12 +190,13 @@ uv run --directory bench pytest
 
 | Path | What it holds |
 | --- | --- |
+| `datasets.lock.toml` | The data repositories a build fetches, by URL and commit |
 | `fixtures/<name>/` | A repo set and the text that describes it |
 | `tasks/<id>/` | One task against a fixture |
 | `jobs/` | Harbor job configs: `smoke` and `pilot` |
 | `vmonobench/` | The generator, the arms, the agent, validation and the report |
 | `vmonobench/verifier/` | What runs inside a task's container to score it |
-| `build/` | Generated tasks, the Linux binary and run results; not committed |
+| `build/` | Generated tasks, the Linux binary, fetched data and repos, and run results; not committed |
 
 ## The `shop` fixture
 
@@ -208,6 +213,25 @@ read-only interface contract, `spec`.
 | `rename-get-order` | context | A rename; old client names must keep working |
 | `quote-field` | scope | The client and the contract disagree about a field |
 | `discount-cent` | scope | A rounding bug the contract settles |
+
+## The `pypa` fixture
+
+In the data repository: Python packaging libraries at their commits just
+before upstream added PEP 794. `packaging` and `pyproject-metadata` are
+active; the PEPs and two PyPA projects that use `packaging` (`build`, `wheel`)
+are read-only references, pinned before the first upstream pull request.
+
+| Task | Family | What it asks |
+| --- | --- | --- |
+| `import-metadata` | cross-repo | Support PEP 794's import-name metadata, from `pyproject.toml` to core metadata |
+
+It is checked by the tests of the upstream pull requests,
+[pypa/packaging#948](https://github.com/pypa/packaging/pull/948) and
+[pypa/pyproject-metadata#260](https://github.com/pypa/pyproject-metadata/pull/260).
+Cases in `pyproject-metadata`'s tests that match the exact wording of
+validation errors are left out, since neither the PEP nor the instruction fixes
+it. Both pull requests merged in October 2025, before current models' training
+cutoffs.
 
 ## Adding a fixture
 
