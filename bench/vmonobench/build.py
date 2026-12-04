@@ -10,13 +10,16 @@ from importlib.metadata import version
 from pathlib import Path
 
 from vmonobench.arms import ARMS, Workspace
-from vmonobench.datasets import describe
+from vmonobench.datasets import describe, fetch, load_lock
 from vmonobench.image import CLAUDE_VERSION, Layout, dockerfile, seed_script
 from vmonobench.repos import materialize
 from vmonobench.tasks import Task, load_roots
 
 BENCH = Path(__file__).resolve().parent.parent
 VERIFIER = Path(__file__).resolve().parent / "verifier"
+
+LOCK = "datasets.lock.toml"
+"""The data repositories a build uses unless `--data` names others."""
 
 TEST_SH = "#!/bin/sh\nexec python3 /tests/score.py\n"
 
@@ -122,7 +125,7 @@ def main(argv: list[str] | None = None) -> None:
         type=Path,
         action="append",
         default=[],
-        help="a data directory holding more tasks/ and fixtures/; may be repeated",
+        help="a data directory holding more tasks/ and fixtures/, used instead of the locked ones; may be repeated",
     )
     parser.add_argument(
         "--task", action="append", default=[], help="build only tasks whose name matches this glob; may be repeated"
@@ -140,6 +143,8 @@ def main(argv: list[str] | None = None) -> None:
         if root.name in data:
             parser.error(f"two data directories are named {root.name}")
         data[root.name] = root
+    if not args.data:
+        data = {d.name: fetch(d, build / "datasets") for d in load_lock(args.bench / LOCK)}
     tasks = load_roots([args.bench, *data.values()])
     if args.task:
         tasks = [t for t in tasks if any(fnmatch.fnmatchcase(t.id, glob) for glob in args.task)]

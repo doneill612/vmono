@@ -115,8 +115,13 @@ just bench-report bench/build/jobs/<job>
 just bench-run pilot       # 5 samples of every task in every arm: 120 trials
 ```
 
+Tasks beyond the built-in ones come from data repositories pinned in
+`datasets.lock.toml`, each by URL and full commit hash. A build fetches each
+one at that commit, without history, into `build/datasets/<name>@<commit>`.
+
 `bench-build` and `bench-validate` take `--data DIR`, a data directory with
-more `fixtures/` and `tasks/` (a checkout of a data repository, say), and
+more `fixtures/` and `tasks/` used instead of the locked ones (a checkout of a
+data repository you are editing, say), and
 `--task GLOB`, which builds only the tasks whose names match. Both can be
 repeated. Paths are relative to the repository root. The built-in tasks are
 always loaded, and fixture and task names must be unique across every

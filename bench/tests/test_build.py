@@ -77,6 +77,22 @@ def test_tasks_can_be_chosen_by_name(task_dir, tmp_path):
     assert sorted(p.name for p in (tmp_path / "build" / "tasks" / "bare").iterdir()) == ["other-task"]
 
 
+def test_without_data_directories_the_locked_datasets_are_built(task_dir, tmp_path):
+    data = tmp_path / "data-src"
+    shutil.copytree(task_dir, data / "tasks" / "from-lock")
+    git = lambda *args: subprocess.run(["git", "-C", str(data), *args], check=True, capture_output=True, text=True)
+    git("init", "-q")
+    git("add", "-A")
+    git("-c", "user.name=a", "-c", "user.email=a@b", "commit", "-qm", "data")
+    commit = git("rev-parse", "HEAD").stdout.strip()
+    lock = f'[[datasets]]\nname = "locked"\nurl = "file://{data}"\ncommit = "{commit}"\n'
+    (tmp_path / "datasets.lock.toml").write_text(lock)
+    built(task_dir, tmp_path)
+    spec = json.loads((tmp_path / "build" / "tasks" / "bare" / "from-lock" / "tests" / "spec.json").read_text())
+    assert spec["versions"]["data/locked"] == commit
+    assert (tmp_path / "build" / "datasets" / f"locked@{commit}").is_dir()
+
+
 def test_describe_marks_a_data_directory_with_changes(tmp_path):
     env = {"GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@b", "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@b"}
     git = lambda *args: subprocess.run(["git", "-C", str(tmp_path), *args], check=True, env={**os.environ, **env})
