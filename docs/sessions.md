@@ -140,7 +140,7 @@ There is no command that merges into a local branch. To do that yourself, update
 
 ## What the agent does
 
-The vmono skill teaches the agent to commit in every member, preview with `vmono session review`, and report. It runs `vmono session push` only when you ask (in Claude Code, `/vmono:push` asks for you), and Claude Code and OpenCode still ask for permission. It never pushes with `git push`, forces, rebases commits that were pushed, deletes a branch, or removes a session; it tells you when a session is merged and how to remove it. With the [OpenCode plugin](opencode-plugin.md#pushing) you can also push committed work yourself from inside OpenCode, with no agent involved: it shows the review, asks you to confirm, and pushes only if nothing has changed since. See [What your harness enforces](safety.md#what-your-harness-enforces).
+The vmono skill teaches the agent to commit in every member, preview with `vmono session review`, and report. It runs `vmono session push` only when you ask (in Claude Code, `/vmono:push` asks for you). OpenCode asks for permission by default, and in Claude Code your permission mode decides. It never pushes with `git push`, forces, rebases commits that were pushed, deletes a branch, or removes a session; it tells you when a session is merged and how to remove it. With the [OpenCode plugin](opencode-plugin.md#pushing) you can also push committed work yourself from inside OpenCode, with no agent involved: it shows the review, asks you to confirm, and pushes only if nothing has changed since. See [What your harness enforces](safety.md#what-your-harness-enforces).
 
 ## Sessions and packages from earlier versions
 
