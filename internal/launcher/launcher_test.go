@@ -12,9 +12,11 @@ import (
 )
 
 // fakeTmux records every tmux command and answers list-sessions with
-// sessions, new-session with newID and display-message with here.
+// sessions, list-windows with windows, new-session with newID and the window
+// "@1", new-window with "@9" and display-message with here.
 type fakeTmux struct {
 	sessions string
+	windows  string
 	newID    string
 	here     string
 	calls    [][]string
@@ -33,8 +35,12 @@ func (f *fakeTmux) install(t *testing.T) {
 			return f.sessions, nil
 		case "display-message":
 			return f.here + "\n", nil
+		case "list-windows":
+			return f.windows, nil
 		case "new-session":
-			return f.newID + "\n", nil
+			return f.newID + "\t@1\n", nil
+		case "new-window":
+			return "@9\n", nil
 		}
 		return "", nil
 	}
@@ -150,11 +156,11 @@ func TestTmuxCreatesTagsAndSwitches(t *testing.T) {
 	if err != nil || res != Elsewhere {
 		t.Fatalf("launch = %v, %v", res, err)
 	}
-	if want := []string{"list-sessions", "new-session", "set-option", "switch-client"}; !slices.Equal(f.commands(), want) {
+	if want := []string{"list-sessions", "new-session", "set-option", "set-option", "switch-client"}; !slices.Equal(f.commands(), want) {
 		t.Fatalf("commands = %v, want %v", f.commands(), want)
 	}
 	want := []string{
-		"new-session", "-d", "-P", "-F", "#{session_id}", "-s", "pay_ments/work", "-c", "/pk/pay.ments/work",
+		"new-session", "-d", "-P", "-F", "#{session_id}\t#{window_id}", "-s", "pay_ments/work", "-c", "/pk/pay.ments/work",
 		"-e", "PATH=/my/bin", "-e", "VMONO_PACKAGE=pay.ments", "-e", "VMONO_SESSION=work",
 		"/bin/claude", "--resume",
 	}
@@ -176,14 +182,14 @@ func TestTmuxCreatesTagsAndSwitches(t *testing.T) {
 // tmux session goes straight to it, found by tag even under another name,
 // and never starts a second harness.
 func TestTmuxReusesTaggedSession(t *testing.T) {
-	f := &fakeTmux{sessions: "$2\tpay.ments/work\n"}
+	f := &fakeTmux{sessions: "$2\tpay.ments/work\n", windows: "@3\t\n"}
 	f.install(t)
 	t.Setenv("TMUX", "/tmp/tmux-1/default,1,0")
 
 	if res, err := (Tmux{}).Launch(testLaunch(), Opts{}); err != nil || res != Elsewhere {
 		t.Fatalf("launch = %v, %v", res, err)
 	}
-	if want := []string{"list-sessions", "switch-client"}; !slices.Equal(f.commands(), want) {
+	if want := []string{"list-sessions", "list-windows", "select-window", "switch-client"}; !slices.Equal(f.commands(), want) {
 		t.Fatalf("commands = %v, want %v", f.commands(), want)
 	}
 	if got := f.call("switch-client"); got[2] != "$2" {
@@ -316,7 +322,7 @@ func TestTmuxRunsASelfLaunch(t *testing.T) {
 			t.Errorf("new-session lacks %q: %v", want, got)
 		}
 	}
-	f.sessions, f.calls = "$7\tpay/.init\n", nil
+	f.sessions, f.windows, f.calls = "$7\tpay/.init\n", "@1\t"+RoleHarness+"\n", nil
 	if _, err := (Tmux{}).Launch(l, Opts{}); err != nil || f.call("new-session") != nil {
 		t.Errorf("a second launch should go to the first: %v %v", f.calls, err)
 	}
@@ -329,5 +335,59 @@ func TestLiveHidesTheInitWorkspace(t *testing.T) {
 	}}
 	if got := l.Sessions(root); len(got) != 1 || got["work"] == "" {
 		t.Errorf("sessions = %v", got)
+	}
+}
+
+// shellTestLaunch is testLaunch asking for a shell.
+func shellTestLaunch() *harness.Launch {
+	l := testLaunch()
+	l.Name, l.Shell, l.Path, l.Args = "shell", true, "/bin/zsh", nil
+	return l
+}
+
+// TestTmuxShells pins that a shell launch creates the tmux session when there
+// is none and otherwise always adds a window, tagged as a shell either way.
+func TestTmuxShells(t *testing.T) {
+	for _, tc := range []struct{ sessions, creates, window string }{
+		{"", "new-session", "@1"},
+		{"$2\tpay.ments/work\n", "new-window", "@9"},
+	} {
+		f := &fakeTmux{sessions: tc.sessions, newID: "$7"}
+		f.install(t)
+		t.Setenv("TMUX", "x")
+		if _, err := (Tmux{}).Launch(shellTestLaunch(), Opts{}); err != nil {
+			t.Fatal(err)
+		}
+		got := f.call(tc.creates)
+		if got == nil || got[len(got)-1] != "/bin/zsh" || f.call("list-windows") != nil {
+			t.Errorf("%s = %q, commands %v", tc.creates, got, f.commands())
+		}
+		want := []string{"set-option", "-w", "-t", tc.window, RoleOption, RoleShell}
+		if !slices.ContainsFunc(f.calls, func(c []string) bool { return slices.Equal(c, want) }) {
+			t.Errorf("window not tagged %q: %v", want, f.calls)
+		}
+	}
+}
+
+// TestTmuxFindsTheHarnessWindow pins which window a harness launch goes to.
+func TestTmuxFindsTheHarnessWindow(t *testing.T) {
+	for _, tc := range []struct{ name, windows, want string }{
+		{"tagged", "@2\tshell\n@3\tharness\n", "@3"},
+		{"from before roles", "@2\t\n@3\t\n", "@2"},
+		{"only shells", "@2\tshell\n", "@9"},
+		{"a window of the user's", "@2\tshell\n@3\t\n", "@9"},
+	} {
+		f := &fakeTmux{sessions: "$2\tpay.ments/work\n", windows: tc.windows}
+		f.install(t)
+		t.Setenv("TMUX", "x")
+		if _, err := (Tmux{}).Launch(testLaunch(), Opts{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.call("select-window"); got == nil || got[2] != tc.want {
+			t.Errorf("%s: selected %q, want %s", tc.name, got, tc.want)
+		}
+		if made := f.call("new-window") != nil; made != (tc.want == "@9") {
+			t.Errorf("%s: new window = %v", tc.name, made)
+		}
 	}
 }

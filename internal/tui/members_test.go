@@ -109,3 +109,15 @@ func TestMembersFromASessionsPalette(t *testing.T) {
 	d.key("enter")
 	d.has("Members · payments/work")
 }
+
+// TestSessionsOpenAShell pins that t asks for a shell at the selected session.
+func TestSessionsOpenAShell(t *testing.T) {
+	env := testutil.NewEnv(t)
+	useFakeHarness(t, env)
+	seed(t, env, "payments", env.NewSource(t, "alpha"))
+	d := newDriver(t, env, "")
+	d.key("right", "t")
+	if l := d.app.Launch(); !d.quit || l == nil || !l.Shell || l.Package != "payments" || l.Session != "work" {
+		t.Fatalf("launch = %+v quit=%v", l, d.quit)
+	}
+}

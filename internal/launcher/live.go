@@ -3,6 +3,7 @@ package launcher
 import (
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/doneill612/vmono/internal/config"
@@ -45,13 +46,8 @@ func TakeLive() (Live, error) {
 	var l Live
 	var failed error
 	if _, err := lookPath("tmux"); err == nil {
-		// A failure to list means no server.
-		out, _ := tmuxRun("list-sessions", "-F", "#{"+TagOption+"}\t#{session_path}")
-		for _, line := range strings.Split(out, "\n") {
-			tag, dir, _ := strings.Cut(strings.TrimRight(line, "\r"), "\t")
-			if tag != "" && dir != "" {
-				l.agents = append(l.agents, liveAgent{resolvePath(dir), Running})
-			}
+		for _, dir := range tmuxHarnessDirs() {
+			l.agents = append(l.agents, liveAgent{resolvePath(dir), Running})
 		}
 	}
 	if _, err := lookPath("herdr"); err == nil && runtime.GOOS != "windows" {
@@ -74,6 +70,26 @@ func TakeLive() (Live, error) {
 		}
 	}
 	return l, failed
+}
+
+// tmuxHarnessDirs returns the directories of vmono's tmux sessions that have a
+// harness window; one that only holds shells has nothing running.
+func tmuxHarnessDirs() []string {
+	// A failure to list means no server.
+	out, _ := tmuxRun("list-windows", "-a", "-F", "#{"+TagOption+"}\t#{session_path}\t#{window_id}\t#{"+RoleOption+"}")
+	var dirs []string
+	windows := map[string][]tmuxRole{}
+	for _, line := range strings.Split(out, "\n") {
+		f := strings.Split(strings.TrimRight(line, "\r"), "\t")
+		if len(f) != 4 || f[0] == "" || f[1] == "" {
+			continue
+		}
+		if windows[f[1]] == nil {
+			dirs = append(dirs, f[1])
+		}
+		windows[f[1]] = append(windows[f[1]], tmuxRole{f[2], f[3]})
+	}
+	return slices.DeleteFunc(dirs, func(dir string) bool { return harnessWindow(windows[dir]) == "" })
 }
 
 // Sessions returns the state of each session of the package at dir that has a

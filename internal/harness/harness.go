@@ -46,6 +46,10 @@ type Launch struct {
 	// starts the same thing again in the current terminal. A launcher that
 	// types a command, or suggests one, uses it instead of `open`.
 	Self []string
+	// Shell marks a plain shell at the session root rather than a harness.
+	// Harness and Args are empty. A launcher puts a shell somewhere new
+	// each time, instead of going to the harness that is already running.
+	Shell bool
 }
 
 // ExitError carries a child harness's exit status so vmono can exit with
@@ -107,6 +111,30 @@ func Prepare(c *core.Core, s *core.Session, harnessFlag string, extraArgs []stri
 		Package:   s.Pkg.Name,
 		Session:   s.Name,
 		Overrides: envOverrides(core.SessionEnv(s), name, h),
+	}, nil
+}
+
+// PrepareShell builds an invocation of the user's shell at a session root. The
+// session's generated files are refreshed as for Prepare, and the shell gets
+// the VMONO_* variables that identify the session but no harness's env.
+// VMONO_AUTHOR is blanked, since whoever types in the shell is not the agent
+// that may have asked for it. Nothing is recorded in the index, whose records
+// say which harness a session was last opened with.
+func PrepareShell(c *core.Core, s *core.Session) (*Launch, error) {
+	if _, err := c.Render(s); err != nil {
+		return nil, fmt.Errorf("refresh generated files: %w", err)
+	}
+	overrides := maps.Clone(core.SessionEnv(s))
+	overrides["VMONO_AUTHOR"] = ""
+	return &Launch{
+		Name:      "shell",
+		Shell:     true,
+		Dir:       s.Dir,
+		Path:      defaultShell(),
+		Env:       buildEnv(os.Environ(), overrides),
+		Package:   s.Pkg.Name,
+		Session:   s.Name,
+		Overrides: overrides,
 	}, nil
 }
 

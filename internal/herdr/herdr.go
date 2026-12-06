@@ -56,6 +56,7 @@ type Workspace struct {
 type Pane struct {
 	ID            string `json:"pane_id"`
 	WorkspaceID   string `json:"workspace_id"`
+	TabID         string `json:"tab_id"`
 	Cwd           string `json:"cwd"`
 	ForegroundCwd string `json:"foreground_cwd"`
 	Agent         string `json:"agent"`
@@ -152,19 +153,48 @@ func TakeSnapshot() (Snapshot, error) {
 }
 
 // CreateWorkspace creates a workspace without focusing it and returns its id
-// and that of its one pane, a shell at cwd.
-func CreateWorkspace(cwd, label string) (id, pane string, err error) {
+// and that of its one pane, a shell at cwd with env, as KEY=VALUE pairs, added
+// to its environment.
+func CreateWorkspace(cwd, label string, env []string) (id, pane string, err error) {
 	var r struct {
 		Workspace Workspace `json:"workspace"`
 		RootPane  Pane      `json:"root_pane"`
 	}
-	if err := call(&r, "workspace", "create", "--cwd", cwd, "--label", label, "--no-focus"); err != nil {
+	args := append([]string{"workspace", "create", "--cwd", cwd, "--label", label}, envArgs(env)...)
+	if err := call(&r, append(args, "--no-focus")...); err != nil {
 		return "", "", err
 	}
 	if r.Workspace.ID == "" || r.RootPane.ID == "" {
 		return "", "", errors.New("herdr workspace create: no workspace in its output")
 	}
 	return r.Workspace.ID, r.RootPane.ID, nil
+}
+
+// CreateTab adds a tab to a workspace without focusing it and returns its id.
+// The tab is a shell at cwd with env added to its environment.
+func CreateTab(workspace, cwd, label string, env []string) (string, error) {
+	var r struct {
+		Tab struct {
+			ID string `json:"tab_id"`
+		} `json:"tab"`
+	}
+	args := append([]string{"tab", "create", "--workspace", workspace, "--cwd", cwd, "--label", label}, envArgs(env)...)
+	if err := call(&r, append(args, "--no-focus")...); err != nil {
+		return "", err
+	}
+	if r.Tab.ID == "" {
+		return "", errors.New("herdr tab create: no tab in its output")
+	}
+	return r.Tab.ID, nil
+}
+
+// envArgs passes each KEY=VALUE pair with --env.
+func envArgs(env []string) []string {
+	args := make([]string, 0, 2*len(env))
+	for _, kv := range env {
+		args = append(args, "--env", kv)
+	}
+	return args
 }
 
 // Tag sets the token of a workspace.
@@ -216,6 +246,12 @@ func Notify(title, body string) error {
 // Focus shows a workspace in the clients attached to the server.
 func Focus(id string) error {
 	_, err := Run("workspace", "focus", id)
+	return err
+}
+
+// FocusTab makes a tab the one its workspace shows.
+func FocusTab(id string) error {
+	_, err := Run("tab", "focus", id)
 	return err
 }
 

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -192,6 +193,34 @@ func TestOpenPassesArgsAndHarness(t *testing.T) {
 	}
 	if _, _, err := run(t, "open", "a", "b"); err == nil {
 		t.Error("two packages should be rejected")
+	}
+}
+
+// TestOpenShell pins that --shell launches the user's shell at the session
+// root, needs no installed harness, and refuses what only a harness takes.
+func TestOpenShell(t *testing.T) {
+	env := testutil.NewEnv(t)
+	a := env.NewSource(t, "alpha")
+	if _, stderr, err := run(t, "new", "demo", "--active", a, "--session", "work"); err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	var got *harness.Launch
+	orig := launchHarness
+	launchHarness = func(l *harness.Launch, _ bool) error { got = l; return nil }
+	t.Cleanup(func() { launchHarness = orig })
+	testutil.WriteFile(t, filepath.Join(env.Root, "cfg", "config.toml"), "default_harness = \"fake\"\n[harness.fake]\ncommand = \"not-installed\"\n")
+
+	if _, _, err := run(t, "open", "demo", "--shell"); err != nil {
+		t.Fatal(err)
+	}
+	if got == nil || !got.Shell || filepath.Base(got.Dir) != "work" || !slices.Contains(got.Env, "VMONO_SESSION=work") {
+		t.Fatalf("launch = %+v", got)
+	}
+	got = nil
+	for _, args := range [][]string{{"--harness", "fake"}, {"--", "-x"}} {
+		if _, _, err := run(t, append([]string{"open", "demo", "--shell"}, args...)...); err == nil || got != nil {
+			t.Errorf("%v: err = %v, launch %+v", args, err, got)
+		}
 	}
 }
 

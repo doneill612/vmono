@@ -134,6 +134,15 @@ func TestHandoffWithAMultiplexer(t *testing.T) {
 	}
 }
 
+func TestHandoffOpensAShell(t *testing.T) {
+	c := handoffEnv(t, false)
+	var got *harness.Launch
+	stubRun(t, func(l *harness.Launch, _ bool) error { got = l; return nil })
+	if _, _, err := handoff(c, &LaunchRequest{Package: "p", Shell: true}); err != nil || got == nil || !got.Shell {
+		t.Errorf("handoff = %+v, %v", got, err)
+	}
+}
+
 func TestHandoffReportsPrepareFailuresOnHome(t *testing.T) {
 	c := handoffEnv(t, false)
 	stubRun(t, func(*harness.Launch, bool) error { t.Fatal("must not launch"); return nil })

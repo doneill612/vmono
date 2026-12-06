@@ -21,13 +21,15 @@ import (
 	"github.com/doneill612/vmono/internal/selfupdate"
 )
 
-// LaunchRequest asks the caller to start a harness at a session once the
-// TUI has released the terminal. Session is empty to use the package's only
+// LaunchRequest asks the caller to start a harness, or a shell, at a session
+// once the TUI has released the terminal. Session is empty to use the package's only
 // session. Harness is empty to use the package's default.
 type LaunchRequest struct {
 	Package string
 	Session string
 	Harness string
+	// Shell opens the user's shell instead of a harness.
+	Shell bool
 	// Init initializes the package instead of opening a session of it.
 	Init bool
 }
@@ -538,7 +540,8 @@ func (a *App) Launch() *LaunchRequest { return a.env.launch }
 var resolveLauncher = launcher.Resolve
 
 // handoff runs after the TUI has released the terminal. It prepares the
-// harness for the request and starts it with the configured launcher.
+// harness or shell for the request and starts it with the configured launcher.
+// A shell is treated like a harness in everything below.
 //
 // With the direct launcher and no return_to_tui (macOS and Linux) vmono is
 // replaced by the harness and the result is final. With return_to_tui
@@ -569,7 +572,12 @@ func handoff(c *core.Core, req *LaunchRequest) (message string, again bool, err 
 	if err != nil {
 		return "", true, err
 	}
-	l, err := harness.Prepare(c, sess, req.Harness, nil)
+	var l *harness.Launch
+	if req.Shell {
+		l, err = harness.PrepareShell(c, sess)
+	} else {
+		l, err = harness.Prepare(c, sess, req.Harness, nil)
+	}
 	if err != nil {
 		return "", true, err
 	}

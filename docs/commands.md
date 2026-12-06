@@ -31,6 +31,7 @@ Every read command takes `--json`. Anything that could discard work refuses unle
 | `vmono role [pkg] <member> TEXT` | Set a member's role |
 | `vmono note [pkg] TEXT` | Append a note to the package, stamped with time and author |
 | `vmono open [pkg[/session]] [--harness H] [-- ARGS]` | Launch a harness at a session root |
+| `vmono open [pkg[/session]] --shell` | Open your shell at a session root instead, with the session's `VMONO_*` variables, wherever the `launcher` setting would put the harness |
 | `vmono path [pkg[/session]]` | Print a session's path, or the package's when no session is meant |
 | `vmono delete <pkg> [--force] [--delete-branches]` | Tear down a package and every one of its sessions |
 | `vmono inspect [pkg[/session]]` | A session's full resolved model as JSON, including each member's `git_common_dir` |
