@@ -132,9 +132,17 @@ func TestClaudeAdapterMergesMemberPermissions(t *testing.T) {
 			t.Errorf("deny missing %q: %v", want, f.Permissions.Deny)
 		}
 	}
-	for _, want := range []string{"Bash(vmono rm:*)", "Bash(vmono delete:*)", "Bash(vmono session rm:*)", "Bash(vmono session push:*)", "Bash(vmono edit:*)", "Bash(npm test:*)"} {
+	for _, want := range []string{"Bash(vmono rm:*)", "Bash(vmono delete:*)", "Bash(vmono session rm:*)", "Bash(npm test:*)"} {
 		if !contains(f.Permissions.Ask, want) {
 			t.Errorf("ask missing %q: %v", want, f.Permissions.Ask)
+		}
+	}
+	// push and edit are left to the user's permission mode: no rule at all.
+	for _, list := range [][]string{f.Permissions.Allow, f.Permissions.Ask, f.Permissions.Deny} {
+		for _, rule := range list {
+			if strings.Contains(rule, "vmono session push") || strings.Contains(rule, "vmono edit") {
+				t.Errorf("unexpected rule %q: push and edit follow the permission mode", rule)
+			}
 		}
 	}
 	// sdk asks for npm test while api allows it: stricter wins, so it is
@@ -388,10 +396,10 @@ func TestClaudePluginCommands(t *testing.T) {
 			t.Errorf("push missing %q", want)
 		}
 	}
-	// A pre-approval here would silence the adapter's ask rule for
-	// `vmono session push`.
+	// A pre-approval here would let `vmono session push` through in default
+	// mode, which has to keep prompting for it.
 	if strings.Contains(push, "allowed-tools") {
-		t.Error("push must not pre-approve tools: the ask rule for vmono session push has to keep prompting")
+		t.Error("push must not pre-approve tools: vmono session push follows the user's permission mode")
 	}
 
 	note := read("note")

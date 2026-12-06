@@ -14,15 +14,20 @@ import (
 const claudeSettingsPath = ".claude/settings.json"
 
 // vmonoClaudeRules are the rules the root settings always carry: reference
-// members are never edited, and the vmono commands that remove a session, publish
-// its branches to a remote, or can add commands vmono runs (a member's setup and
-// teardown) ask first.
+// members are never edited, and the vmono commands that remove a member, a
+// session or a package ask first.
+//
+// `session push` and `edit` are deliberately left to the user's permission mode,
+// so that a session behaves like any other project: an ask rule prompts even in
+// auto mode, and would take every command chained with it along. Auto mode's
+// classifier judges them, and default mode still prompts, as nothing allows
+// them.
 //
 // The vmono commands that only read or display (vmonoReadOnlyCommands) are
 // allowed on top of these, added by renderClaudeCode. Claude Code evaluates
 // deny, then ask, then allow, whatever the specificity, so an allow can never
-// weaken an ask: that is why `session push` has no dry-run exemption and its
-// read-only form is the separate `session review`.
+// weaken an ask, a member's own included. The read-only form of `session push`
+// is the separate `session review`, which can be allowed on its own.
 var vmonoClaudeRules = []struct {
 	rule   string
 	effect Effect
@@ -31,8 +36,6 @@ var vmonoClaudeRules = []struct {
 	{"Bash(vmono rm:*)", EffectAsk},
 	{"Bash(vmono delete:*)", EffectAsk},
 	{"Bash(vmono session rm:*)", EffectAsk},
-	{"Bash(vmono session push:*)", EffectAsk},
-	{"Bash(vmono edit:*)", EffectAsk},
 }
 
 // claudeFile is the subset of a Claude Code settings.json vmono reads and

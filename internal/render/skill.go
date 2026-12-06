@@ -135,10 +135,10 @@ nothing to merge back. When the user says the work is done:
    blocked. Then stop, unless the user asked you to push.
 
 Push only when the user asks for it in this conversation, with
-` + "`vmono session push --json`" + `. It asks for permission by design where the harness has
-permission rules; where it has none, the user's request is the only permission there
-is, so never push on your own judgment. Never use ` + "`git push`" + ` instead, never force,
-and never open or merge a pull request unless the user asks for that too.
+` + "`vmono session push --json`" + `. Your harness may or may not prompt for it, so the user's
+request is what permits it: never push on your own judgment. Never use ` + "`git push`" + `
+instead, never force, and never open or merge a pull request unless the user asks for
+that too.
 
 Read the result. Each member is one of:
 
@@ -220,8 +220,8 @@ const skillRules = `## What you must not do
 
 - Never remove a member, delete a session, or delete the package. Point the
   user to the vmono TUI (run ` + "`vmono`" + ` with no arguments) for those. ` + "`vmono rm`" + `,
-  ` + "`vmono session rm`" + ` and ` + "`vmono delete`" + ` ask for permission by design, as do
-  ` + "`vmono session push`" + ` and ` + "`vmono edit`" + `; do not work around that.
+  ` + "`vmono session rm`" + ` and ` + "`vmono delete`" + ` ask for permission by design; do not work
+  around a permission prompt.
 - Never force-push, and never push with ` + "`git push`" + `.
 - Never edit anything under ` + "`_ref/`" + `. Reference members are read-only context.
 - Never touch another session's directory. Run git commands from inside a
