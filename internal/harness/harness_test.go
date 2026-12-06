@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -133,5 +134,29 @@ func TestBuildEnvOverridesInherited(t *testing.T) {
 	}
 	if len(pkg) != 1 || pkg[0] != "VMONO_PACKAGE=n" || len(author) != 1 || author[0] != "VMONO_AUTHOR=agent:claude" {
 		t.Errorf("env = %v", env)
+	}
+}
+
+// TestPrepareShell pins that a shell gets the session's variables and
+// directory, none of a harness's env or authorship, and leaves no launch record.
+func TestPrepareShell(t *testing.T) {
+	c, s := fakeSetup(t, "")
+	t.Setenv("SHELL", "/bin/mysh")
+	t.Setenv("VMONO_AUTHOR", "agent:fake")
+	l, err := PrepareShell(c, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !l.Shell || l.Path != "/bin/mysh" || len(l.Args) != 0 || l.Dir != s.Dir || l.Package != "pkg" || l.Session != "work" {
+		t.Errorf("launch = %+v", l)
+	}
+	if l.Overrides["VMONO_SESSION"] != "work" || l.Overrides["VMONO_AUTHOR"] != "" || l.Overrides["FROM_HARNESS"] != "" {
+		t.Errorf("overrides = %v", l.Overrides)
+	}
+	if !slices.Contains(l.Env, "VMONO_SESSION=work") || !slices.Contains(l.Env, "VMONO_AUTHOR=") {
+		t.Errorf("env lacks the session: %v", l.Env)
+	}
+	if len(c.Idx.Launches) != 0 {
+		t.Errorf("a shell must not be recorded: %+v", c.Idx.Launches)
 	}
 }
