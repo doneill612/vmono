@@ -18,6 +18,7 @@ tmux_switch     = true      # tmux launcher: switch to the session's tmux sessio
 herdr_focus     = true      # herdr launcher: focus the session's herdr workspace; false only notifies
 check_for_updates = true    # the TUI says when a newer vmono is released; `vmono update` works either way
 auto_update     = false     # install a newer release as the TUI starts; needs check_for_updates
+opencode_ask_push_edit = true  # OpenCode sessions ask before `vmono session push` and `vmono edit`
 
 [harness.claude]
 command = "claude"
@@ -29,6 +30,8 @@ adapter = "agent-skills"
 ```
 
 Precedence: flags, then `VMONO_*` environment variables, then the file, then defaults. `VMONO_CONFIG_DIR` and `VMONO_STATE_DIR` relocate the config and the caches (the index and the last [update check](tui.md#update-notice)). `VMONO_CHECK_FOR_UPDATES=false` turns that check off, `VMONO_AUTO_UPDATE` overrides [`auto_update`](installation.md#auto-update), and `VMONO_DOWNLOAD_BASE` points it and [`vmono update`](installation.md#updating) at a mirror.
+
+`opencode_ask_push_edit = false` takes effect the next time a session is opened or re-rendered. What it leaves out is covered in [Safety](safety.md#what-your-harness-enforces).
 
 `vmono init` writes this file without prompts; the TUI edits it with `c` on the packages view. [Hooks](setup-and-teardown.md#hooks) are set here too, and `launcher` and its companions are covered in [Integrations](integrations.md#launchers).
 
