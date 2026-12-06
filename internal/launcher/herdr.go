@@ -79,14 +79,14 @@ func (h Herdr) Launch(l *harness.Launch, _ Opts) (Result, error) {
 		}
 	}
 	if h.NoFocus || byAgent() {
-		fmt.Fprintf(os.Stderr, "vmono: %s is running in herdr workspace %q; show it with: herdr workspace focus %s\n", l.Name, tag, id)
+		fmt.Fprintf(os.Stderr, "vmono: %s in herdr workspace %q; show it with: herdr workspace focus %s\n", notice(l), tag, id)
 		return Elsewhere, nil
 	}
 	if err := herdr.Focus(id); err != nil {
 		return HandedOff, err
 	}
 	if !herdr.Inside() {
-		fmt.Fprintf(os.Stderr, "vmono: %s is running in herdr workspace %q; run `herdr` to see it\n", l.Name, tag)
+		fmt.Fprintf(os.Stderr, "vmono: %s in herdr workspace %q; run `herdr` to see it\n", notice(l), tag)
 	}
 	return Elsewhere, nil
 }

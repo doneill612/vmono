@@ -20,15 +20,28 @@ import (
 // never mistaken for vmono's.
 const TagOption = "@vmono_session"
 
-// Tmux runs each vmono session's harness in a tmux session of its own.
+// RoleOption is the tmux window option vmono sets on every window it creates,
+// saying what the window was opened for: RoleHarness or RoleShell.
+const RoleOption = "@vmono_role"
+
+// The values of RoleOption.
+const (
+	RoleHarness = "harness"
+	RoleShell   = "shell"
+)
+
+// Tmux gives each vmono session a tmux session of its own, with a window for
+// its harness and one for every shell opened in it.
 //
 // The tmux session is named after the vmono session, "pkg/session", with the
 // characters tmux forbids in names ('.' and ':') replaced by '_', and tagged
-// with TagOption. Launching:
+// with TagOption. Each window is tagged with RoleOption. Launching:
 //
 //  1. looks for a tmux session tagged with this vmono session, and if there
-//     is none, creates one detached at the session root running the harness,
-//     then tags it;
+//     is none, creates one detached at the session root running the harness or
+//     shell, then tags it. If there is one, a harness launch selects its
+//     harness window, adding one only when it has none, and a shell launch
+//     always adds a window;
 //  2. moves the user there: inside tmux the current client is switched to
 //     it, and vmono's own terminal is left alone (Elsewhere); outside tmux
 //     vmono attaches to it, replacing itself with `tmux attach` when
@@ -42,12 +55,13 @@ const TagOption = "@vmono_session"
 // disappears as it closes; it is also printed to standard error, which is
 // where it appears outside tmux. The result is Elsewhere, so a TUI quits.
 //
-// An existing session is reused as is, so arguments passed through
-// `vmono open -- ARGS` only apply when the session is created. The harness is
-// the session's only process: when it exits, tmux closes the session, just as
-// a direct launch returns to the shell.
+// An existing harness window is reused as is, so arguments passed through
+// `vmono open -- ARGS` only apply when it is created. The harness is its
+// window's only process: when it exits, tmux closes the window, and the
+// session with it unless shells are still open, just as a direct launch
+// returns to the shell.
 //
-// tmux starts the harness from its server's environment, not vmono's, so the
+// tmux starts each window from its server's environment, not vmono's, so the
 // VMONO_* variables, the harness's own env and vmono's PATH are passed with
 // `new-session -e`. PATH is included so the agent finds the same tools it
 // would in a direct launch, even when the tmux server was started from an
@@ -112,6 +126,17 @@ func (t Tmux) Launch(l *harness.Launch, opts Opts) (Result, error) {
 		if id, err = createTmuxSession(l, tag); err != nil {
 			return HandedOff, err
 		}
+	} else {
+		window, err := tmuxWindow(id, l)
+		if err != nil {
+			return HandedOff, err
+		}
+		// Selecting a window would move a user who is already in the session.
+		if !t.NoSwitch {
+			if _, err := tmuxRun("select-window", "-t", window); err != nil {
+				return HandedOff, err
+			}
+		}
 	}
 	inside := os.Getenv("TMUX") != ""
 	if t.NoSwitch {
@@ -168,7 +193,15 @@ func leaveTmuxSession() {
 	}
 }
 
-// notifyTmux tells the user which tmux session the harness runs in when
+// notice says what was opened, for a launcher that tells the user where it is.
+func notice(l *harness.Launch) string {
+	if l.Shell {
+		return "a shell is open"
+	}
+	return l.Name + " is running"
+}
+
+// notifyTmux tells the user which tmux session the launch is in when
 // they were not taken there. Inside tmux it also shows the message in the
 // client's status line, best effort: a failure to show it is not a failure
 // to launch. The standard error copy names how to get there from where the
@@ -176,12 +209,12 @@ func leaveTmuxSession() {
 func notifyTmux(l *harness.Launch, tag string, inside bool) {
 	name := TmuxSessionName(tag)
 	if inside {
-		msg := fmt.Sprintf("vmono: %s is running in tmux session %q (prefix + s to switch)", l.Name, name)
+		msg := fmt.Sprintf("vmono: %s in tmux session %q (prefix + s to switch)", notice(l), name)
 		_, _ = tmuxRun("display-message", msg)
 		fmt.Fprintln(os.Stderr, msg)
 		return
 	}
-	fmt.Fprintf(os.Stderr, "vmono: %s is running in tmux session %q; attach with: tmux attach -t %s\n", l.Name, name, name)
+	fmt.Fprintf(os.Stderr, "vmono: %s in tmux session %q; attach with: tmux attach -t %s\n", notice(l), name, name)
 }
 
 // findTmuxSession returns the id (such as "$3") of the tmux session tagged
@@ -203,22 +236,20 @@ func findTmuxSession(tag string) (string, error) {
 	return "", nil
 }
 
-// createTmuxSession starts the harness in a new detached tmux session at the
-// session root, tags it, and returns its id. The id is used as the target
-// from here on, so nothing depends on how tmux matches names.
+// createTmuxSession starts the harness or shell in a new detached tmux session
+// at the session root, tags the session and its window, and returns the
+// session's id. Ids are used as targets from here on, so nothing depends on how
+// tmux matches names.
 func createTmuxSession(l *harness.Launch, tag string) (string, error) {
-	args := []string{"new-session", "-d", "-P", "-F", "#{session_id}", "-s", TmuxSessionName(tag), "-c", l.Dir}
-	for _, kv := range tmuxEnv(l) {
-		args = append(args, "-e", kv)
-	}
-	args = append(args, l.Path)
-	args = append(args, l.Args...)
-	out, err := tmuxRun(args...)
+	out, err := tmuxRun(startArgs(l, "new-session", "-d", "-P", "-F", "#{session_id}\t#{window_id}", "-s", TmuxSessionName(tag))...)
 	if err != nil {
 		return "", err
 	}
-	id := strings.TrimSpace(out)
+	id, window, _ := strings.Cut(strings.TrimSpace(out), "\t")
 	if _, err := tmuxRun("set-option", "-t", id, TagOption, tag); err != nil {
+		if l.Shell {
+			return "", fmt.Errorf("tmux session for %s ended as soon as it started, so the shell %s probably exited at once (%w)", tag, l.Path, err)
+		}
 		again := "open " + tag
 		if l.Self != nil {
 			again = shellLine(l.Self)
@@ -226,10 +257,85 @@ func createTmuxSession(l *harness.Launch, tag string) (string, error) {
 		return "", fmt.Errorf("tmux session for %s ended as soon as it started, so the harness probably exited at once; "+
 			"run `VMONO_LAUNCHER=direct vmono %s` to see why (%w)", tag, again, err)
 	}
+	tagTmuxWindow(window, l)
 	return id, nil
 }
 
-// tmuxEnv returns the KEY=VALUE pairs passed to new-session: vmono's
+// tmuxWindow returns the window of an existing tmux session to show for a
+// launch: the harness's own for a harness, if it has one, and otherwise a new
+// one.
+func tmuxWindow(id string, l *harness.Launch) (string, error) {
+	if !l.Shell {
+		out, err := tmuxRun("list-windows", "-t", id, "-F", "#{window_id}\t#{"+RoleOption+"}")
+		if err != nil {
+			return "", err
+		}
+		var windows []tmuxRole
+		for _, line := range strings.Split(out, "\n") {
+			if window, role, ok := strings.Cut(strings.TrimRight(line, "\r"), "\t"); ok {
+				windows = append(windows, tmuxRole{window, role})
+			}
+		}
+		if window := harnessWindow(windows); window != "" {
+			return window, nil
+		}
+	}
+	// The trailing colon makes tmux read the id as a session, not a window.
+	out, err := tmuxRun(startArgs(l, "new-window", "-d", "-P", "-F", "#{window_id}", "-t", id+":")...)
+	if err != nil {
+		return "", err
+	}
+	window := strings.TrimSpace(out)
+	tagTmuxWindow(window, l)
+	return window, nil
+}
+
+// startArgs completes a new-session or new-window command with the directory,
+// the environment and the program of a launch.
+func startArgs(l *harness.Launch, args ...string) []string {
+	args = append(args, "-c", l.Dir)
+	for _, kv := range tmuxEnv(l) {
+		args = append(args, "-e", kv)
+	}
+	args = append(args, l.Path)
+	return append(args, l.Args...)
+}
+
+// tagTmuxWindow records what a new window was opened for, best effort: a window
+// that is already gone, since its program exited at once, has nothing to tag.
+func tagTmuxWindow(window string, l *harness.Launch) {
+	role := RoleHarness
+	if l.Shell {
+		role = RoleShell
+	}
+	_, _ = tmuxRun("set-option", "-w", "-t", window, RoleOption, role)
+}
+
+// tmuxRole is one window of a tmux session and its RoleOption.
+type tmuxRole struct{ window, role string }
+
+// harnessWindow returns the window of a tmux session that runs its harness, or
+// "". A session none of whose windows has a role was made before vmono tagged
+// them, when the harness was all there was, so its first window is taken. In
+// any other, an untagged window is one the user opened.
+func harnessWindow(windows []tmuxRole) string {
+	for _, w := range windows {
+		if w.role == RoleHarness {
+			return w.window
+		}
+	}
+	for _, w := range windows {
+		if w.role != "" {
+			return ""
+		}
+	}
+	if len(windows) == 0 {
+		return ""
+	}
+	return windows[0].window
+}
+
+// tmuxEnv returns the KEY=VALUE pairs a new window is given: vmono's
 // overrides and the current PATH, sorted so the command is stable.
 func tmuxEnv(l *harness.Launch) []string {
 	env := map[string]string{}

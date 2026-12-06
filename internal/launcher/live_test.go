@@ -33,7 +33,9 @@ func TestLiveMapsHarnessesToSessions(t *testing.T) {
 		t.Errorf("a server that is down = %+v, %v", l, err)
 	}
 
-	tm := &fakeTmux{sessions: "pay/three\t" + at("three") + "\n\t" + at("mine") + "\n"}
+	tm := &fakeTmux{windows: "pay/three\t" + at("three") + "\t@1\tharness\n" +
+		"pay/four\t" + at("four") + "\t@2\tshell\n" +
+		"\t" + at("mine") + "\t@3\t\n"}
 	tm.install(t)
 	if l, err = TakeLive(); err != nil || !reflect.DeepEqual(l.Sessions(root), map[string]string{"three": Running}) {
 		t.Errorf("tmux = %+v, %v", l, err)
