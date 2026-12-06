@@ -29,6 +29,7 @@ type sessionsMsg struct {
 var sessionActions = []action{
 	{id: "launch", label: "Launch", key: "o"},
 	{id: "launch-with", label: "Launch with…", key: "l"},
+	{id: "shell", label: "Open shell", key: "t"},
 	{id: "members", label: "Members", key: "m"},
 	{id: "describe", label: "Describe", key: "d"},
 	{id: "sync", label: "Sync", key: "s"},
@@ -370,6 +371,8 @@ func (m *sessionsModel) act(id string, sel core.SessionSummary) (screen, tea.Cmd
 	switch id {
 	case "launch":
 		return m, func() tea.Msg { return launchMsg{LaunchRequest{Package: m.name, Session: sel.Name}} }
+	case "shell":
+		return m, func() tea.Msg { return launchMsg{LaunchRequest{Package: m.name, Session: sel.Name, Shell: true}} }
 	case "fetch":
 		return m, m.fetch()
 	case "launch-with":
