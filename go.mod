@@ -1,6 +1,6 @@
 module github.com/doneill612/vmono
 
-go 1.25.1
+go 1.26.0
 
 require (
 	github.com/BurntSushi/toml v1.6.0
@@ -13,7 +13,7 @@ require (
 	github.com/muesli/termenv v0.16.0
 	github.com/sahilm/fuzzy v0.1.3
 	github.com/spf13/cobra v1.10.2
-	golang.org/x/mod v0.28.0
+	golang.org/x/mod v0.43.0
 )
 
 require (
