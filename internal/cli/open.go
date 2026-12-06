@@ -15,16 +15,19 @@ import (
 var launchHarness = harness.Run
 
 // newOpenCmd builds `vmono open`, which launches a harness at a session
-// root. Everything after `--` is passed through to the harness.
+// root. Everything after `--` is passed through to the harness. With --shell
+// it opens the user's shell there instead, and takes nothing for a harness.
 //
-// Where the harness runs is up to the configured launcher (see package
+// Where the harness or shell runs is up to the configured launcher (see package
 // launcher): in this terminal, replacing vmono, by default; or in a tmux
-// session or herdr workspace of its own, which `open` creates or goes to.
+// session or herdr workspace of the session's own, which `open` creates or goes
+// to.
 func newOpenCmd() *cobra.Command {
 	var harnessName string
+	var shell bool
 	cmd := &cobra.Command{
-		Use:   "open [pkg[/session]] [--harness H] [-- ARGS]",
-		Short: "Launch a harness at a session root",
+		Use:   "open [pkg[/session]] [--harness H] [--shell] [-- ARGS]",
+		Short: "Launch a harness, or a shell, at a session root",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			pkgArgs, extra := args, []string(nil)
 			if dash := cmd.ArgsLenAtDash(); dash >= 0 {
@@ -32,6 +35,9 @@ func newOpenCmd() *cobra.Command {
 			}
 			if len(pkgArgs) > 1 {
 				return errors.New("open takes at most one session; put harness arguments after --")
+			}
+			if shell && (harnessName != "" || len(extra) > 0) {
+				return errors.New("--shell takes no harness or harness arguments")
 			}
 			c, err := loadCore()
 			if err != nil {
@@ -41,7 +47,12 @@ func newOpenCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			l, err := harness.Prepare(c, s, harnessName, extra)
+			var l *harness.Launch
+			if shell {
+				l, err = harness.PrepareShell(c, s)
+			} else {
+				l, err = harness.Prepare(c, s, harnessName, extra)
+			}
 			if err != nil {
 				return err
 			}
@@ -50,5 +61,6 @@ func newOpenCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&harnessName, "harness", "", "harness to launch (default: the package's, then the global default)")
+	cmd.Flags().BoolVar(&shell, "shell", false, "open your shell there instead of a harness")
 	return cmd
 }
