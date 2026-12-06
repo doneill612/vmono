@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"sort"
 	"strings"
 
 	"github.com/doneill612/vmono/internal/config"
@@ -294,7 +293,7 @@ func tmuxWindow(id string, l *harness.Launch) (string, error) {
 // the environment and the program of a launch.
 func startArgs(l *harness.Launch, args ...string) []string {
 	args = append(args, "-c", l.Dir)
-	for _, kv := range tmuxEnv(l) {
+	for _, kv := range launchEnv(l) {
 		args = append(args, "-e", kv)
 	}
 	args = append(args, l.Path)
@@ -333,24 +332,6 @@ func harnessWindow(windows []tmuxRole) string {
 		return ""
 	}
 	return windows[0].window
-}
-
-// tmuxEnv returns the KEY=VALUE pairs a new window is given: vmono's
-// overrides and the current PATH, sorted so the command is stable.
-func tmuxEnv(l *harness.Launch) []string {
-	env := map[string]string{}
-	if p, ok := os.LookupEnv("PATH"); ok {
-		env["PATH"] = p
-	}
-	for k, v := range l.Overrides {
-		env[k] = v
-	}
-	out := make([]string, 0, len(env))
-	for k, v := range env {
-		out = append(out, k+"="+v)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // TmuxSessionName turns "pkg/session" into a valid tmux session name by

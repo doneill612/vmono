@@ -53,6 +53,8 @@ func (f *fakeHerdr) install(t *testing.T) {
 			result = map[string]any{"snapshot": f.snap}
 		case "workspace create":
 			result = map[string]any{"workspace": herdr.Workspace{ID: "w9"}, "root_pane": herdr.Pane{ID: "w9:p1"}}
+		case "tab create":
+			result = map[string]any{"tab": map[string]string{"tab_id": "w1:t2"}}
 		case "pane process-info":
 			fg := 7
 			if slices.Contains(f.busy, args[3]) {
@@ -143,6 +145,63 @@ func TestHerdrReusesTheWorkspace(t *testing.T) {
 				t.Errorf("calls =\n%s", strings.Join(f.calls, "\n"))
 			}
 		})
+	}
+}
+
+// TestHerdrShells pins the commands for a shell: the root pane of a new
+// workspace, or a new tab of the one there is, even with an agent in it. Nothing
+// is typed either way.
+func TestHerdrShells(t *testing.T) {
+	dir := t.TempDir()
+	agent := tagged(dir)
+	agent.Agents = []herdr.Pane{{ID: "w1:p1", WorkspaceID: "w1"}}
+	l := herdrLaunch(dir)
+	l.Shell, l.Overrides = true, map[string]string{"VMONO_SESSION": "work"}
+	token := " --source vmono --token vmono_session=" + herdrToken("pay/work", dir)
+	env := " --env PATH=/my/bin --env VMONO_SESSION=work --no-focus"
+	for _, tc := range []struct {
+		name string
+		snap herdr.Snapshot
+		want []string
+	}{
+		{"no workspace", herdr.Snapshot{}, []string{
+			"api snapshot",
+			"workspace create --cwd " + dir + " --label pay/work" + env,
+			"workspace report-metadata w9" + token,
+			"workspace focus w9",
+		}},
+		{"agent running", agent, []string{
+			"api snapshot",
+			"tab create --workspace w1 --cwd " + dir + " --label shell" + env,
+			"workspace report-metadata w1" + token,
+			"workspace focus w1",
+			"tab focus w1:t2",
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakeHerdr{snap: tc.snap}
+			f.install(t)
+			t.Setenv("PATH", "/my/bin")
+			if res, err := (Herdr{}).Launch(l, Opts{}); err != nil || res != Elsewhere {
+				t.Fatalf("launch = %v, %v", res, err)
+			}
+			if !slices.Equal(f.calls, tc.want) {
+				t.Errorf("calls =\n%s", strings.Join(f.calls, "\n"))
+			}
+		})
+	}
+}
+
+// TestHerdrShowsTheHarnessTab pins that a harness launch focuses the tab the
+// harness is in, which need not be the one last looked at.
+func TestHerdrShowsTheHarnessTab(t *testing.T) {
+	dir := t.TempDir()
+	snap := tagged(dir)
+	snap.Agents = []herdr.Pane{{ID: "w1:p2", WorkspaceID: "w1", TabID: "w1:t2"}}
+	f := &fakeHerdr{snap: snap}
+	f.install(t)
+	if _, err := (Herdr{}).Launch(herdrLaunch(dir), Opts{}); err != nil || !f.ran("tab focus w1:t2") {
+		t.Errorf("err = %v, calls %v", err, f.calls)
 	}
 }
 

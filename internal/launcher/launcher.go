@@ -28,6 +28,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"sort"
 	"strings"
 
 	"github.com/doneill612/vmono/internal/config"
@@ -134,6 +135,25 @@ func SelfLaunch(name, dir, pkg, place string, argv []string) (*harness.Launch, e
 		overrides[key] = val
 	}
 	return &harness.Launch{Name: name, Dir: dir, Path: self, Args: argv, Package: pkg, Session: place, Overrides: overrides, Self: argv}, nil
+}
+
+// launchEnv returns the KEY=VALUE pairs a launcher gives a new terminal, which
+// otherwise has its server's environment: vmono's overrides and the current
+// PATH, sorted so the command is stable.
+func launchEnv(l *harness.Launch) []string {
+	env := map[string]string{}
+	if p, ok := os.LookupEnv("PATH"); ok {
+		env["PATH"] = p
+	}
+	for k, v := range l.Overrides {
+		env[k] = v
+	}
+	out := make([]string, 0, len(env))
+	for k, v := range env {
+		out = append(out, k+"="+v)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // Launch resolves the configured launcher and starts l with it.

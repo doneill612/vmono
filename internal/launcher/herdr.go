@@ -14,18 +14,22 @@ import (
 	"github.com/doneill612/vmono/internal/herdr"
 )
 
-// Herdr runs each vmono session's harness in a herdr workspace of its own,
-// labeled "pkg/session" and rooted at the session.
+// Herdr gives each vmono session a herdr workspace of its own, labeled
+// "pkg/session" and rooted at the session, for its harness and its shells.
 //
 // The workspace is found again by a metadata token, or, since a herdr restart
 // drops those, by its label together with a pane at the session root, and is
-// then marked again. Launching:
+// then marked again. Launching a harness:
 //
 //  1. creates the workspace if there is none, or takes the one there is;
 //  2. starts the harness in a pane of it whose shell is at its prompt, unless
 //     an agent is already in the workspace or every pane is busy, so there is
 //     never a second harness;
-//  3. focuses the workspace.
+//  3. focuses the workspace, on the tab where the harness is.
+//
+// Launching a shell takes the first pane of a new workspace, or else adds a tab,
+// and focuses that. A new workspace's shell is a free pane to a later harness
+// launch, which therefore starts the harness in it.
 //
 // The harness is started by typing `vmono open` into the shell, with the
 // direct launcher. That keeps the line short, since herdr limits its length,
@@ -58,18 +62,31 @@ func (h Herdr) Launch(l *harness.Launch, _ Opts) (Result, error) {
 	if err != nil {
 		return HandedOff, err
 	}
-	id, pane := findHerdrWorkspace(snap, tag, l.Dir), ""
-	if id == "" {
-		if id, pane, err = herdr.CreateWorkspace(l.Dir, tag); err != nil {
+	id := findHerdrWorkspace(snap, tag, l.Dir)
+	var env []string
+	if l.Shell {
+		env = launchEnv(l)
+	}
+	// pane is where to type the harness's command, tab what to show.
+	pane, tab := "", ""
+	switch {
+	case id == "":
+		if id, pane, err = herdr.CreateWorkspace(l.Dir, tag, env); err != nil {
 			return HandedOff, err
 		}
-	} else if pane, err = freePane(snap, id); err != nil {
-		return HandedOff, err
+	case l.Shell:
+		if tab, err = herdr.CreateTab(id, l.Dir, "shell", env); err != nil {
+			return HandedOff, err
+		}
+	default:
+		if pane, tab, err = freePane(snap, id); err != nil {
+			return HandedOff, err
+		}
 	}
 	if err := herdr.Tag(id, herdrToken(tag, l.Dir)); err != nil {
 		return HandedOff, err
 	}
-	if pane != "" {
+	if pane != "" && !l.Shell {
 		line, err := openLine(l, tag)
 		if err != nil {
 			return HandedOff, err
@@ -84,6 +101,11 @@ func (h Herdr) Launch(l *harness.Launch, _ Opts) (Result, error) {
 	}
 	if err := herdr.Focus(id); err != nil {
 		return HandedOff, err
+	}
+	if tab != "" {
+		if err := herdr.FocusTab(tab); err != nil {
+			return HandedOff, err
+		}
 	}
 	if !herdr.Inside() {
 		fmt.Fprintf(os.Stderr, "vmono: %s in herdr workspace %q; run `herdr` to see it\n", notice(l), tag)
@@ -138,12 +160,13 @@ func within(path, dir string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// freePane returns a pane of the workspace to start a harness in, or "" when
-// an agent is already there or no shell is at its prompt.
-func freePane(snap herdr.Snapshot, id string) (string, error) {
+// freePane returns a pane of the workspace to start a harness in, and that
+// pane's tab. The pane is "" when an agent is already there, in which case the
+// tab is the agent's, or when no shell is at its prompt.
+func freePane(snap herdr.Snapshot, id string) (pane, tab string, err error) {
 	for _, a := range snap.Agents {
 		if a.WorkspaceID == id {
-			return "", nil
+			return "", a.TabID, nil
 		}
 	}
 	for _, p := range snap.Panes {
@@ -152,13 +175,13 @@ func freePane(snap herdr.Snapshot, id string) (string, error) {
 		}
 		at, err := herdr.AtPrompt(p.ID)
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		if at {
-			return p.ID, nil
+			return p.ID, p.TabID, nil
 		}
 	}
-	return "", nil
+	return "", "", nil
 }
 
 // openLine builds the command line that opens the session in place. The

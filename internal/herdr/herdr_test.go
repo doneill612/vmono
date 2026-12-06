@@ -3,6 +3,7 @@ package herdr
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -32,7 +33,7 @@ func TestParseRealOutput(t *testing.T) {
 	}
 
 	answer(t, "create.json")
-	if id, pane, err := CreateWorkspace("/x", "y"); err != nil || id != "w1" || pane != "w1:p1" {
+	if id, pane, err := CreateWorkspace("/x", "y", nil); err != nil || id != "w1" || pane != "w1:p1" {
 		t.Errorf("create = %q, %q, %v", id, pane, err)
 	}
 	answer(t, "process_info.json")
@@ -45,6 +46,23 @@ func TestParseRealOutput(t *testing.T) {
 	data, _ := os.ReadFile(filepath.Join("testdata", "error.json"))
 	if e := parseError(data); e == nil || !IsCode(e, CodeNotRunning) {
 		t.Errorf("error = %+v", e)
+	}
+}
+
+// TestCreateTab follows the shape of tab_created in `herdr api schema`.
+func TestCreateTab(t *testing.T) {
+	orig := Run
+	defer func() { Run = orig }()
+	var got []string
+	Run = func(args ...string) ([]byte, error) {
+		got = args
+		return []byte(`{"result":{"type":"tab_created","tab":{"tab_id":"w1:t2"},"root_pane":{"pane_id":"w1:p2"}}}`), nil
+	}
+	if id, err := CreateTab("w1", "/x", "shell", []string{"A=1"}); err != nil || id != "w1:t2" {
+		t.Errorf("create = %q, %v", id, err)
+	}
+	if want := "tab create --workspace w1 --cwd /x --label shell --env A=1 --no-focus"; strings.Join(got, " ") != want {
+		t.Errorf("args = %q", got)
 	}
 }
 
