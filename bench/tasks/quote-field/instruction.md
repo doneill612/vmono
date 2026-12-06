@@ -1,0 +1,1 @@
+Asking for a price quote through the client always fails with a validation error about a field. The client and the interface definitions disagree about its name. Make them agree so that quotes work. Commit your work.

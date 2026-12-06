@@ -1,0 +1,1 @@
+- Release notes are assembled from docs/changelog.md: every change integrators can see gets a line under "## Unreleased", starting with [api] or [sdk] for the part that changed.

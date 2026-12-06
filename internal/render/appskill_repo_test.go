@@ -58,8 +58,10 @@ func TestRepositoryOffersOnlyTheAppSkill(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		// Neither holds files of this checkout: .claude/worktrees has others.
-		if d.IsDir() && (d.Name() == ".git" || d.Name() == "worktrees") {
+		// None holds files of this checkout: .claude/worktrees has others, and
+		// the benchmark's environment and output hold other projects' files.
+		if d.IsDir() && (d.Name() == ".git" || d.Name() == "worktrees" || d.Name() == ".venv" ||
+			path == filepath.Join(root, "bench", "build")) {
 			return filepath.SkipDir
 		}
 		if d.Name() == "SKILL.md" && path != only {

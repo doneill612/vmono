@@ -1,0 +1,68 @@
+name: bench
+
+# The benchmark in bench/. Neither job calls a model or needs a secret.
+#
+# - test: the benchmark's own tests, which build workspaces with the vmono binary
+#   from this checkout but run no containers.
+# - validate: every task, the built-in ones and those in the pinned data repos,
+#   built into images and checked with Harbor's oracle and nop agents, on amd64
+#   and arm64. A task is accepted only if it validates on both. It also runs
+#   weekly, since upstream repos and package indexes can change under pinned
+#   tasks.
+on:
+  push:
+    branches: [main]
+    paths: ["bench/**", ".github/workflows/bench.yml"]
+  pull_request:
+    paths: ["bench/**", ".github/workflows/bench.yml"]
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: bench-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: bench tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: test
+        run: uv run --locked --directory bench pytest -q
+
+  validate:
+    name: bench validate (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: "1.56.0"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: validate with oracle and nop
+        run: just bench-validate
+      # Each trial's verifier output, including the upstream tests' logs.
+      - name: keep the validation jobs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-validate-${{ matrix.arch }}
+          path: bench/build/jobs/
+          if-no-files-found: ignore
+          retention-days: 14

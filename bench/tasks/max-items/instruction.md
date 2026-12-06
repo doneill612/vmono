@@ -1,0 +1,1 @@
+Operators need to change how many items one order may have without a code change. Add a `max_items` setting, 50 by default; orders with more items are refused as a validation error. Document it. Commit your work.

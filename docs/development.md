@@ -52,6 +52,10 @@ go generate ./internal/render
 
 A test fails until the two match. Describe what vmono does and name commands without their flags, which the skill tells agents to read from `--help`; a test checks that too.
 
+## The benchmark
+
+[`bench/`](../bench/README.md) measures whether a coding agent does better work in a vmono session than in a workspace put together by hand. It is a separate Python project that is not part of the binary or of `just test`. Its recipes, `just bench-validate`, `bench-run` and `bench-report`, need Docker and [uv](https://docs.astral.sh/uv/) on macOS or Linux; `bench-run` calls a model.
+
 ## Contributing changes
 
 Changes reach `main` through a pull request, and `main` can't be force-pushed or deleted. Admins can bypass the pull request requirement.

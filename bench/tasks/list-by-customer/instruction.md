@@ -1,0 +1,1 @@
+Integrators want to list a single customer's orders. Support the customer filter the interface contract describes, let the client's `list_orders` take an optional `customer_id`, and document it. Commit your work.

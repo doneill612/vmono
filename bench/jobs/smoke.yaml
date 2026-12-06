@@ -1,0 +1,16 @@
+# One task once in every arm, to see a real run work and what it costs before
+# starting the pilot. Run it from the repository root with
+# `just bench-run smoke`. It calls a model: 3 trials.
+schema_version: 2
+jobs_dir: bench/build/jobs
+n_concurrent_trials: 3
+environment:
+  type: docker
+  delete: true
+agents:
+  - import_path: vmonobench.agent:TrustedClaudeCode
+    model_name: anthropic/claude-sonnet-5-5
+tasks:
+  - path: bench/build/tasks/bare/order-cancel
+  - path: bench/build/tasks/handwritten/order-cancel
+  - path: bench/build/tasks/vmono/order-cancel

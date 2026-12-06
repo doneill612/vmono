@@ -1,0 +1,4 @@
+fixture = "shop"
+family = "scope"
+session = "quote-fix"
+changes = ["sdk"]
