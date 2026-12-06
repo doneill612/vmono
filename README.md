@@ -55,6 +55,7 @@ vmono init --source-root ~/source
 vmono new project --active member-a,member-b --ref member-c \
     --purpose-file purpose.md --session token-refresh
 vmono open project/token-refresh   # launches your default harness at the session root
+vmono open project/token-refresh --shell   # or just your shell there
 
 vmono session new project spike    # more work on the same repos: a new session
 ```

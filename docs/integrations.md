@@ -11,7 +11,7 @@ vmono integration install tmux
 tmux source-file ~/.tmux.conf     # or wherever the install says it wired
 ```
 
-Every session gets a tmux session of its own, named `package/session`, with the harness as its only process. Opening a session creates it, or switches to it when it already exists, and never starts a second harness. Inside tmux the current client is switched; outside tmux vmono attaches. When the harness exits, tmux closes the session, as a direct launch returns you to your shell. Removing the vmono session (`session rm`, `delete`) closes its tmux session too, with everything running in it. When that is the tmux session you are in, or the popup is open over it, your client is first switched to the one you were in before (or the next one; with no other, it detaches). It is left open only when the agent in it is the one removing the session.
+Every session gets a tmux session of its own, named `package/session`, with one window for the harness. Opening a session creates it, or switches to it when it already exists, and never starts a second harness. `vmono open --shell` adds a window with your shell instead. Inside tmux the current client is switched; outside tmux vmono attaches. When the harness exits, tmux closes its window, and with it the session unless shells are still open, as a direct launch returns you to your shell. Removing the vmono session (`session rm`, `delete`) closes its tmux session too, with everything running in it. When that is the tmux session you are in, or the popup is open over it, your client is first switched to the one you were in before (or the next one; with no other, it detaches). It is left open only when the agent in it is the one removing the session.
 
 The install also adds `prefix + V`, which opens the vmono TUI in a popup. Launching a session from it switches the client to that session's tmux session and closes the popup, so the TUI works as a control panel for every running agent.
 
@@ -25,7 +25,7 @@ Nothing is reloaded for you. `vmono integration uninstall tmux` removes the mark
 
 Switching is the default, but it moves your terminal out of the tmux session you were working in (it keeps running; `prefix + L` goes back, `prefix + s` lists them). Set `tmux_switch = false` to stay put: vmono still creates or finds the session, then shows `vmono: claude is running in tmux session "pkg/session" (prefix + s to switch)` in the tmux status line (and on standard error), and a TUI opened from the popup closes. Outside tmux the notice gives the `tmux attach` command instead, and nothing is attached. `VMONO_TMUX_SWITCH=false` does the same for one command.
 
-Sessions are found by a `@vmono_session` tag that vmono sets on the tmux session, not by name, so renaming one in tmux does not lose it. A tmux session name cannot contain `.` or `:`, so those become `_`. Arguments after `--` in `vmono open` only apply when the session is created. tmux 3.0 or newer is needed. Native Windows has no tmux, so `auto` stays direct there.
+Sessions are found by a `@vmono_session` tag that vmono sets on the tmux session, not by name, so renaming one in tmux does not lose it. A tmux session name cannot contain `.` or `:`, so those become `_`. Arguments after `--` in `vmono open` only apply when the harness is started. tmux 3.0 or newer is needed. Native Windows has no tmux, so `auto` stays direct there.
 
 ## herdr
 
@@ -34,7 +34,7 @@ vmono integration install herdr
 herdr server reload-config
 ```
 
-[herdr](https://herdr.dev) is a terminal workspace manager for coding agents. Every session gets a herdr workspace of its own, labeled `package/session` and rooted at the session. Opening a session creates it, or goes to it when it already exists, and never starts a second harness. When the harness exits, its shell stays, and opening the session again starts the harness there. Removing the vmono session closes its workspace, with everything running in it, wherever you remove it from, a shell in the workspace included. It is left open only when the agent in it is the one removing the session.
+[herdr](https://herdr.dev) is a terminal workspace manager for coding agents. Every session gets a herdr workspace of its own, labeled `package/session` and rooted at the session. Opening a session creates it, or goes to it when it already exists, and never starts a second harness. When the harness exits, its shell stays, and opening the session again starts the harness there. `vmono open --shell` opens a shell instead: the first pane of a new workspace, or a new tab in the one there is. Opening the session then starts the harness in a free shell if no agent is running. Removing the vmono session closes its workspace, with everything running in it, wherever you remove it from, a shell in the workspace included. It is left open only when the agent in it is the one removing the session.
 
 The install also binds `prefix + shift + v`, which opens the vmono TUI in a popup, by adding one marked block to herdr's config (`$HERDR_CONFIG_PATH`, else `~/.config/herdr/config.toml`). It refuses a key that config already uses; `--key` picks another. It sets `launcher = "auto"` as the tmux install does. `vmono integration uninstall herdr` removes the block. Keep your own settings above it: a key written after the block would belong to its table.
 
