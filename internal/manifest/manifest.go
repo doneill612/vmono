@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -267,7 +268,7 @@ func validateMemberPath(p string) error {
 		return fmt.Errorf("path %q escapes the package", p)
 	}
 	first := strings.Split(clean, "/")[0]
-	if first == ".git" || first == ".vmono" || first == ".claude" || first == ".agents" {
+	if slices.Contains([]string{".git", ".vmono", ".claude", ".agents", ".codex", ".pi"}, first) {
 		return fmt.Errorf("path %q is reserved", p)
 	}
 	return nil
