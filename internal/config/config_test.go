@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -343,6 +344,46 @@ func TestChosenBranchPrefixIsPointedOut(t *testing.T) {
 		cfg, err := LoadFrom(file)
 		if err != nil || len(cfg.Notices) != want {
 			t.Errorf("%q: notices = %v, %v", prefix, cfg.Notices, err)
+		}
+	}
+}
+
+// TestConversationArgs checks that a harness saved without conversation
+// arguments gets the built-in ones, that one the user repointed does not, and
+// that an id-taking list without a placeholder is refused.
+func TestConversationArgs(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "config.toml")
+	write := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	write("[harness.claude]\ncommand = \"claude\"\n[harness.codex]\ncommand = \"my-codex\"\n")
+	cfg, err := readFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Harness["claude"].NewArgs; !slices.Equal(got, []string{"--session-id", ConversationArg}) {
+		t.Errorf("claude new_args = %q", got)
+	}
+	if got := cfg.Harness["codex"].ResumeArgs; len(got) != 0 {
+		t.Errorf("a repointed harness got resume_args %q", got)
+	}
+
+	write("[harness.claude]\ncommand = \"claude\"\nresume_args = [\"--resume\"]\n")
+	if _, err := LoadFrom(file); err == nil || !strings.Contains(err.Error(), "resume_args") {
+		t.Errorf("resume_args without a placeholder: err = %v", err)
+	}
+}
+
+func TestHarnessTool(t *testing.T) {
+	for command, want := range map[string]string{
+		"codex": "codex", "/usr/local/bin/pi": "pi", `C:\tools\codex.exe`: "codex", "claude.CMD": "claude",
+	} {
+		if got := (Harness{Command: command}).Tool(); got != want {
+			t.Errorf("Tool(%q) = %q, want %q", command, got, want)
 		}
 	}
 }
