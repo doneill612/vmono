@@ -17,11 +17,10 @@ const claudeSettingsPath = ".claude/settings.json"
 // members are never edited, and the vmono commands that remove a member, a
 // session or a package ask first.
 //
-// `session push` and `edit` are deliberately left to the user's permission mode,
-// so that a session behaves like any other project: an ask rule prompts even in
-// auto mode, and would take every command chained with it along. Auto mode's
-// classifier judges them, and default mode still prompts, as nothing allows
-// them.
+// `session push` and `edit` follow Claude Code's permission rules and active
+// mode. An explicit ask rule prompts even in auto mode, including for compound
+// commands that contain a match. When the decision falls through to the mode,
+// auto mode uses its classifier and default mode prompts.
 //
 // The vmono commands that only read or display (vmonoReadOnlyCommands) are
 // allowed on top of these, added by renderClaudeCode. Claude Code evaluates

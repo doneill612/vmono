@@ -396,8 +396,7 @@ func TestClaudePluginCommands(t *testing.T) {
 			t.Errorf("push missing %q", want)
 		}
 	}
-	// A pre-approval here would let `vmono session push` through in default
-	// mode, which has to keep prompting for it.
+	// Push approvals follow Claude Code's permission rules and active mode.
 	if strings.Contains(push, "allowed-tools") {
 		t.Error("push must not pre-approve tools: vmono session push follows the user's permission mode")
 	}
