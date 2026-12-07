@@ -130,10 +130,12 @@ func PackageGitignore() string {
 }
 
 // Gitignore renders a session shell repo's .gitignore, ignoring every member
-// directory so the repo tracks only generated files and the session file.
+// directory, so the repo tracks only generated files and the session file, and
+// the conversation log, with the temporary files it is written through.
 func Gitignore(m *manifest.Manifest) string {
 	var b strings.Builder
 	b.WriteString("# " + GeneratedNote + "\n")
+	b.WriteString("/" + manifest.Dir + "/" + manifest.ConversationsFile + "*\n")
 	seen := map[string]bool{}
 	for _, mem := range m.Members {
 		p := path.Clean(strings.ReplaceAll(mem.Path, `\`, "/"))
