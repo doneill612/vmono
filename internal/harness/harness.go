@@ -27,8 +27,13 @@ type Launch struct {
 	Dir string
 	// Path is the resolved executable.
 	Path string
-	// Args are the harness's configured args followed by pass-through args.
+	// Args are the harness's configured args, those that choose the
+	// conversation, then the pass-through args.
 	Args []string
+	// Start is the conversation asked for, and Extra the pass-through args.
+	// A launcher that has vmono start the harness again hands both on.
+	Start Start
+	Extra []string
 	// Env is the complete environment for the process.
 	Env []string
 	// Package and Session name the session being launched. A launcher that
@@ -100,7 +105,7 @@ func Available(h config.Harness) bool {
 // session's generated files (never touching git), and build the invocation,
 // with the session root as its working directory, and its environment. The
 // launch record is appended to the index when the launch is Opened.
-func Prepare(c *core.Core, s *core.Session, harnessFlag string, extraArgs []string) (*Launch, error) {
+func Prepare(c *core.Core, s *core.Session, harnessFlag string, start Start, extraArgs []string) (*Launch, error) {
 	name, h, err := Resolve(c.Cfg, s.Pkg.M, harnessFlag)
 	if err != nil {
 		return nil, err
@@ -112,20 +117,35 @@ func Prepare(c *core.Core, s *core.Session, harnessFlag string, extraArgs []stri
 	if _, err := c.Render(s); err != nil {
 		return nil, fmt.Errorf("refresh generated files: %w", err)
 	}
-	args := append(append([]string(nil), h.Args...), extraArgs...)
+	chosen, newID, err := startArgs(name, h, start, extraArgs)
+	if err != nil {
+		return nil, err
+	}
+	args := append(append(append([]string(nil), h.Args...), chosen...), extraArgs...)
 	return &Launch{
 		Name:      name,
 		Harness:   h,
 		Dir:       s.Dir,
 		Path:      path,
 		Args:      args,
+		Start:     start,
+		Extra:     extraArgs,
 		Env:       buildEnv(os.Environ(), envOverrides(core.SessionEnv(s), name, h)),
 		Package:   s.Pkg.Name,
 		Session:   s.Name,
 		Overrides: envOverrides(core.SessionEnv(s), name, h),
-		OnOpen: func(bool) {
+		OnOpen: func(started bool) {
 			c.Idx.RecordLaunch(s.Pkg.Name, s.Name, name, time.Now())
 			_ = c.Idx.Save()
+			// The log is a convenience, so a failure to write it never stops a
+			// launch.
+			switch {
+			case !started:
+			case newID != "":
+				_ = c.RecordConversation(s, manifest.Conversation{Harness: name, Adapter: h.Adapter, ID: newID, Source: manifest.SourceLaunch})
+			case start.Mode == ModeResume:
+				_ = c.TouchConversation(s, name, start.ID, "")
+			}
 		},
 	}, nil
 }

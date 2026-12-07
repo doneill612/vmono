@@ -201,8 +201,9 @@ func openLine(l *harness.Launch, tag string) (string, error) {
 		return shellLine(append(argv, l.Self...)), nil
 	}
 	argv = append(argv, "open", tag, "--harness", l.Name)
-	if extra := l.Args[min(len(l.Harness.Args), len(l.Args)):]; len(extra) > 0 {
-		argv = append(append(argv, "--"), extra...)
+	argv = append(argv, l.Start.Flags()...)
+	if len(l.Extra) > 0 {
+		argv = append(append(argv, "--"), l.Extra...)
 	}
 	return shellLine(argv), nil
 }

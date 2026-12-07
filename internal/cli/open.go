@@ -51,7 +51,7 @@ func newOpenCmd() *cobra.Command {
 			if shell {
 				l, err = harness.PrepareShell(c, s)
 			} else {
-				l, err = harness.Prepare(c, s, harnessName, extra)
+				l, err = harness.Prepare(c, s, harnessName, harness.Start{}, extra)
 			}
 			if err != nil {
 				return err

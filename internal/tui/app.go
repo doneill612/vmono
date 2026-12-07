@@ -576,7 +576,7 @@ func handoff(c *core.Core, req *LaunchRequest) (message string, again bool, err 
 	if req.Shell {
 		l, err = harness.PrepareShell(c, sess)
 	} else {
-		l, err = harness.Prepare(c, sess, req.Harness, nil)
+		l, err = harness.Prepare(c, sess, req.Harness, harness.Start{}, nil)
 	}
 	if err != nil {
 		return "", true, err

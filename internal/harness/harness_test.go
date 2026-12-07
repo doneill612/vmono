@@ -67,7 +67,7 @@ func TestPrepareAndRunChild(t *testing.T) {
 	if err := os.Remove(filepath.Join(s.Dir, "AGENTS.md")); err != nil {
 		t.Fatal(err)
 	}
-	l, err := Prepare(c, s, "", nil)
+	l, err := Prepare(c, s, "", Start{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestPassThroughArgsAndMissingCommand(t *testing.T) {
 	c, s := fakeSetup(t, `printf '%s' "$1" > "$OUT_FILE"`)
 	out := filepath.Join(t.TempDir(), "o")
 	t.Setenv("OUT_FILE", out)
-	l, err := Prepare(c, s, "", []string{"--resume"})
+	l, err := Prepare(c, s, "", Start{}, []string{"--resume"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestPassThroughArgsAndMissingCommand(t *testing.T) {
 	if Available(c.Cfg.Harness["gone"]) {
 		t.Error("missing command reported available")
 	}
-	if _, err := Prepare(c, s, "gone", nil); err == nil {
+	if _, err := Prepare(c, s, "gone", Start{}, nil); err == nil {
 		t.Error("expected error for missing command")
 	}
 }

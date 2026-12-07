@@ -74,7 +74,7 @@ func (f *fakeHerdr) ran(prefix string) bool {
 // herdrLaunch is a launch of pay/work at dir.
 func herdrLaunch(dir string) *harness.Launch {
 	return &harness.Launch{Name: "claude", Dir: dir, Path: "/bin/claude", Package: "pay", Session: "work",
-		Harness: config.Harness{Args: []string{"--own"}}, Args: []string{"--own", "it's"}}
+		Harness: config.Harness{Args: []string{"--own"}}, Args: []string{"--own", "it's"}, Extra: []string{"it's"}}
 }
 
 // wandered is a snapshot whose workspace w1 is the session's, and whose shells
