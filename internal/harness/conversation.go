@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/doneill612/vmono/internal/config"
+	"github.com/doneill612/vmono/internal/core"
 )
 
 // Mode says how a harness is asked to choose its conversation.
@@ -56,6 +57,24 @@ func Supports(h config.Harness, m Mode) bool {
 		return len(h.PickArgs) > 0
 	}
 	return true
+}
+
+// Resume returns the start that carries on the conversation ref names in a
+// session, and the harness to launch for it. ref is an id, or the start of a
+// recorded one. A recorded conversation goes back to the harness that holds it,
+// and naming another in harnessFlag is an error. One vmono has not heard of is
+// passed on as it is.
+func Resume(c *core.Core, s *core.Session, harnessFlag, ref string) (string, Start, error) {
+	conv, err := c.FindConversation(s, ref)
+	switch {
+	case err != nil:
+		return "", Start{}, err
+	case conv == nil:
+		return harnessFlag, Start{Mode: ModeResume, ID: ref}, nil
+	case harnessFlag != "" && harnessFlag != conv.Harness:
+		return "", Start{}, fmt.Errorf("conversation %s belongs to %s, not %s", conv.ID, conv.Harness, harnessFlag)
+	}
+	return conv.Harness, Start{Mode: ModeResume, ID: conv.ID}, nil
 }
 
 // startArgs returns the harness arguments that ask for a start, which go

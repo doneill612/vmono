@@ -1233,3 +1233,61 @@ func TestUninstallKeepsALauncherAnotherIntegrationUses(t *testing.T) {
 		t.Error("--key is only for herdr")
 	}
 }
+
+// TestOpenConversation checks the flags that choose a conversation: a recorded
+// one goes back to its own harness, found by the start of its id.
+func TestOpenConversation(t *testing.T) {
+	env := testutil.NewEnv(t)
+	a := env.NewSource(t, "alpha")
+	if _, stderr, err := run(t, "new", "demo", "--active", a, "--session", "work"); err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	var got *harness.Launch
+	orig := launchHarness
+	launchHarness = func(l *harness.Launch, _ bool) error { got = l; return nil }
+	t.Cleanup(func() { launchHarness = orig })
+	testutil.WriteFile(t, filepath.Join(env.Root, "cfg", "config.toml"), `default_harness = "fake"
+[harness.fake]
+command = "sh"
+continue_args = ["--cont"]
+resume_args = ["--res", "{id}"]
+[harness.other]
+command = "sh"
+resume_args = ["--other", "{id}"]
+`)
+	dir := filepath.Join(env.Root, "pkgs", "demo", "work")
+	if err := manifest.RecordConversation(dir, manifest.Conversation{Harness: "other", ID: "abcdef"}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, c := range []struct {
+		args []string
+		name string
+		want []string
+	}{
+		{[]string{"--continue"}, "fake", []string{"--cont"}},
+		{[]string{"--resume", "abc"}, "other", []string{"--other", "abcdef"}},
+		{[]string{"--resume", "unknown"}, "fake", []string{"--res", "unknown"}},
+	} {
+		got = nil
+		if _, stderr, err := run(t, append([]string{"open", "demo"}, c.args...)...); err != nil {
+			t.Fatalf("%v: %v\n%s", c.args, err, stderr)
+		}
+		if got == nil || got.Name != c.name || !slices.Equal(got.Args, c.want) {
+			t.Errorf("%v: launch = %+v", c.args, got)
+		}
+	}
+
+	for _, args := range [][]string{
+		{"--resume", "abc", "--harness", "fake"},
+		{"--resume", ""},
+		{"--pick"},
+		{"--continue", "--pick"},
+		{"--continue", "--shell"},
+	} {
+		got = nil
+		if _, _, err := run(t, append([]string{"open", "demo"}, args...)...); err == nil || got != nil {
+			t.Errorf("%v: err = %v, launch %+v", args, err, got)
+		}
+	}
+}
