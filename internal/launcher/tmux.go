@@ -55,7 +55,8 @@ const (
 // where it appears outside tmux. The result is Elsewhere, so a TUI quits.
 //
 // An existing harness window is reused as is, so arguments passed through
-// `vmono open -- ARGS` only apply when it is created. The harness is its
+// `vmono open -- ARGS` only apply when it is created, and a launch that asked
+// to continue, resume or pick a conversation goes to it and says it did not. The harness is its
 // window's only process: when it exits, tmux closes the window, and the
 // session with it unless shells are still open, just as a direct launch
 // returns to the shell.
@@ -95,12 +96,16 @@ var tmuxRun = func(args ...string) (string, error) {
 // it replaces vmono with `tmux attach-session` where exec is supported, and
 // otherwise runs it as a child until the client detaches. It is a variable
 // so tests can observe the attach.
-var tmuxAttach = func(target string, replace bool) error {
+var tmuxAttach = func(target string, replace bool, message string) error {
 	path, err := lookPath("tmux")
 	if err != nil {
 		return fmt.Errorf("tmux not found on PATH")
 	}
 	argv := []string{"tmux", "attach-session", "-t", target}
+	// A message printed before attaching is covered at once, so tmux shows it.
+	if message != "" {
+		argv = append(argv, ";", "display-message", message)
+	}
 	if replace {
 		if err := execReplace(path, argv); !errors.Is(err, errReplaceUnsupported) {
 			return err
@@ -121,6 +126,7 @@ func (t Tmux) Launch(l *harness.Launch, opts Opts) (Result, error) {
 	if err != nil {
 		return HandedOff, err
 	}
+	message := ""
 	if id == "" {
 		if id, err = createTmuxSession(l, tag); err != nil {
 			return HandedOff, err
@@ -132,6 +138,10 @@ func (t Tmux) Launch(l *harness.Launch, opts Opts) (Result, error) {
 			return HandedOff, err
 		}
 		l.Opened(started)
+		if !started && refused(l) {
+			message = "vmono: " + stillRunning
+			fmt.Fprintln(os.Stderr, message)
+		}
 		// Selecting a window would move a user who is already in the session.
 		if !t.NoSwitch {
 			if _, err := tmuxRun("select-window", "-t", window); err != nil {
@@ -142,15 +152,21 @@ func (t Tmux) Launch(l *harness.Launch, opts Opts) (Result, error) {
 	inside := os.Getenv("TMUX") != ""
 	if t.NoSwitch {
 		notifyTmux(l, tag, inside)
+		if message != "" && inside {
+			_, _ = tmuxRun("display-message", message)
+		}
 		return Elsewhere, nil
 	}
 	if inside {
 		if _, err := tmuxRun("switch-client", "-t", id); err != nil {
 			return HandedOff, err
 		}
+		if message != "" {
+			_, _ = tmuxRun("display-message", message)
+		}
 		return Elsewhere, nil
 	}
-	return HandedOff, tmuxAttach(id, opts.Replace)
+	return HandedOff, tmuxAttach(id, opts.Replace, message)
 }
 
 // Find implements Closer. The tmux session must carry the tag and have been

@@ -22,6 +22,7 @@ type fakeTmux struct {
 	calls    [][]string
 	attached string
 	replace  bool
+	message  string
 }
 
 // install swaps the tmux seams for the duration of a test.
@@ -44,8 +45,8 @@ func (f *fakeTmux) install(t *testing.T) {
 		}
 		return "", nil
 	}
-	tmuxAttach = func(target string, replace bool) error {
-		f.attached, f.replace = target, replace
+	tmuxAttach = func(target string, replace bool, message string) error {
+		f.attached, f.replace, f.message = target, replace, message
 		return nil
 	}
 	lookPath = func(name string) (string, error) {
@@ -421,5 +422,36 @@ func TestTmuxRecordsALaunchOnce(t *testing.T) {
 				t.Errorf("recorded %v, want [%v]", *calls, c.started)
 			}
 		})
+	}
+}
+
+// TestTmuxSaysAConversationWasNotOpened checks that asking for a conversation
+// while a harness runs goes to the harness and says so, and that a plain launch
+// says nothing.
+func TestTmuxSaysAConversationWasNotOpened(t *testing.T) {
+	for _, start := range []harness.Start{{}, {Mode: harness.ModeResume, ID: "abc"}, {Mode: harness.ModeContinue}} {
+		for _, inside := range []string{"x", ""} {
+			t.Setenv("TMUX", inside)
+			f := &fakeTmux{sessions: "$1\tpay.ments/work\n", windows: "@1\t" + RoleHarness + "\n"}
+			f.install(t)
+			l := testLaunch()
+			l.Start = start
+			if _, err := (Tmux{}).Launch(l, Opts{}); err != nil {
+				t.Fatal(err)
+			}
+			if f.call("new-window") != nil || f.call("new-session") != nil {
+				t.Errorf("%+v started a second harness: %v", start, f.commands())
+			}
+			said := f.message
+			if inside != "" {
+				said = ""
+				if call := f.call("display-message"); call != nil {
+					said = call[1]
+				}
+			}
+			if want := start.Mode != harness.ModeNew; strings.Contains(said, "already running") != want {
+				t.Errorf("%+v, TMUX=%q: said %q", start, inside, said)
+			}
+		}
 	}
 }

@@ -317,3 +317,33 @@ func TestHerdrTypesASelfLaunch(t *testing.T) {
 		t.Errorf("calls =\n%s", strings.Join(f.calls, "\n"))
 	}
 }
+
+// TestHerdrTypesTheConversation checks that the command typed into the pane
+// asks for the same conversation, and that none is typed beside a running
+// agent.
+func TestHerdrTypesTheConversation(t *testing.T) {
+	dir := t.TempDir()
+	l := herdrLaunch(dir)
+	l.Start = harness.Start{Mode: harness.ModeResume, ID: "abc"}
+
+	f := &fakeHerdr{}
+	f.install(t)
+	if _, err := (Herdr{}).Launch(l, Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	want := `pane run w9:p1 env VMONO_LAUNCHER=direct /bin/vmono open pay/work --harness claude --resume abc -- 'it'\''s'`
+	if !slices.Contains(f.calls, want) {
+		t.Errorf("calls =\n%s", strings.Join(f.calls, "\n"))
+	}
+
+	agent := tagged(dir)
+	agent.Agents = []herdr.Pane{{ID: "w1:p1", WorkspaceID: "w1"}}
+	f = &fakeHerdr{snap: agent}
+	f.install(t)
+	if _, err := (Herdr{}).Launch(l, Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	if f.ran("pane run") || !f.ran("workspace focus") {
+		t.Errorf("calls =\n%s", strings.Join(f.calls, "\n"))
+	}
+}
