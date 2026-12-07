@@ -28,6 +28,7 @@ var vmonoReadOnlyCommands = []readOnlyCommand{
 	{args: "repos"},
 	{args: "path"},
 	{args: "inspect"},
+	{args: "conversations"},
 	{args: "session ls"},
 	{args: "session review"},
 	{args: "integration ls"},

@@ -50,6 +50,7 @@ learn what the terms in these commands mean.
 		newPathCmd(),
 		newDeleteCmd(),
 		newOpenCmd(),
+		newConversationsCmd(),
 		newSessionCmd(),
 		newPackageCmd(),
 		newShowCmd(),

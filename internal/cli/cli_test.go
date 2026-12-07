@@ -1377,3 +1377,48 @@ func TestHookRecordsConversations(t *testing.T) {
 		t.Errorf("outside a session: %q", got)
 	}
 }
+
+func TestConversationsCommand(t *testing.T) {
+	env := testutil.NewEnv(t)
+	a := env.NewSource(t, "alpha")
+	out, stderr, err := run(t, "new", "work", "--active", a, "--session", "s1")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	dir := strings.TrimSpace(out)
+
+	if out, _, err = run(t, "conversations", "work/s1"); err != nil || !strings.Contains(out, "no conversations yet") {
+		t.Fatalf("empty: %q, %v", out, err)
+	}
+	for _, id := range []string{"0123456789-first", "0123456789-second"} {
+		if err := manifest.RecordConversation(dir, manifest.Conversation{Harness: "claude", ID: id, Title: "T " + id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, _, err = run(t, "conversations", "work/s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Short ids are long enough to tell the conversations apart.
+	for _, want := range []string{"0123456789-f ", "0123456789-s ", "claude", "T 0123456789-first"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+
+	var list core.ConversationList
+	out, _, err = run(t, "conversations", "work/s1", "--json")
+	if err != nil || json.Unmarshal([]byte(out), &list) != nil || len(list.Conversations) != 2 || list.Session != "s1" {
+		t.Errorf("json: %v\n%s", err, out)
+	}
+	var status core.SessionStatus
+	out, _, err = run(t, "status", "work/s1", "--json")
+	if err != nil || json.Unmarshal([]byte(out), &status) != nil || status.Conversations.Count != 2 || status.Conversations.Latest == nil {
+		t.Errorf("status: %v\n%s", err, out)
+	}
+
+	testutil.WriteFile(t, filepath.Join(env.Root, "cfg", "config.toml"), "default_harness = \"fake\"\n[harness.fake]\ncommand = \"sh\"\n")
+	if out, _, err = run(t, "conversations", "work/s1"); err != nil || !strings.Contains(out, "fake conversations are not tracked") {
+		t.Errorf("untracked: %q, %v", out, err)
+	}
+}
