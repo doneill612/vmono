@@ -1291,3 +1291,89 @@ resume_args = ["--other", "{id}"]
 		}
 	}
 }
+
+// runIn is run with in as standard input.
+func runIn(t *testing.T, in string, args ...string) (string, error) {
+	t.Helper()
+	root := NewRoot(nil)
+	var out bytes.Buffer
+	root.SetIn(strings.NewReader(in))
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetArgs(args)
+	err := root.Execute()
+	return out.String(), err
+}
+
+// TestHookRecordsConversations checks what each kind of hook records, and under
+// which harness.
+func TestHookRecordsConversations(t *testing.T) {
+	env := testutil.NewEnv(t)
+	a := env.NewSource(t, "alpha")
+	out, stderr, err := run(t, "new", "work", "--active", a, "--session", "s1")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	dir := strings.TrimSpace(out)
+	t.Chdir(dir)
+	hook := func(in string, args ...string) string {
+		t.Helper()
+		out, err := runIn(t, in, append([]string{"hook"}, args...)...)
+		if err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		return out
+	}
+
+	got := hook(`{"session_id":"claude-1","source":"startup","hook_event_name":"SessionStart"}`, "session-start")
+	if !strings.Contains(got, "work/s1") || !strings.Contains(got, "/vmono:push") {
+		t.Errorf("claude output:\n%s", got)
+	}
+	got = hook(`{"session_id":"codex-1","source":"clear","transcript_path":null}`, "session-start", "--tool", "codex")
+	if !strings.Contains(got, "work/s1") || strings.Contains(got, "/vmono:") {
+		t.Errorf("codex output:\n%s", got)
+	}
+	if got := hook(`{"session_id":"ses_1","source":"new","title":"one"}`, "conversation", "--tool", "opencode"); got != "" {
+		t.Errorf("conversation printed %q", got)
+	}
+	hook(`{"session_id":"ses_child","source":"touch","title":"child"}`, "conversation", "--tool", "opencode")
+	hook(`{"session_id":"ses_1","source":"touch","title":"renamed"}`, "conversation", "--tool", "opencode")
+	hook(`{"session_id":"pi-1","source":"new"}`, "conversation", "--tool", "pi")
+
+	// Nothing is recorded from input that says nothing usable.
+	for _, in := range []string{"", "not json", `{}`, `{"session_id":"--help"}`} {
+		hook(in, "conversation", "--tool", "pi")
+	}
+	hook(`{"session_id":"x"}`, "conversation", "--tool", "emacs")
+
+	have := map[string]manifest.Conversation{}
+	for _, c := range manifest.LoadConversations(dir) {
+		have[c.ID] = c
+	}
+	for id, want := range map[string]string{"claude-1": "claude startup ", "codex-1": "codex clear ", "ses_1": "opencode new renamed", "pi-1": "pi new "} {
+		c := have[id]
+		if got := c.Harness + " " + c.Source + " " + c.Title; got != want {
+			t.Errorf("%s = %q, want %q", id, got, want)
+		}
+	}
+	if len(have) != 4 {
+		t.Errorf("recorded %d conversations: %+v", len(have), have)
+	}
+
+	// The harness vmono launched is preferred when several run one program.
+	testutil.WriteFile(t, filepath.Join(env.Root, "cfg", "config.toml"),
+		"[harness.claude]\ncommand = \"claude\"\n[harness.work]\ncommand = \"cw\"\nadapter = \"claude-code\"\n")
+	t.Setenv("VMONO_HARNESS", "work")
+	hook(`{"session_id":"claude-2"}`, "session-start")
+	for _, c := range manifest.LoadConversations(dir) {
+		if c.ID == "claude-2" && c.Harness != "work" {
+			t.Errorf("claude-2 recorded under %q", c.Harness)
+		}
+	}
+
+	// Outside a session nothing is written or printed.
+	t.Chdir(env.Root)
+	if got := hook(`{"session_id":"claude-3"}`, "session-start"); got != "" {
+		t.Errorf("outside a session: %q", got)
+	}
+}

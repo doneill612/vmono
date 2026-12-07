@@ -136,7 +136,7 @@ func SelfLaunch(name, dir, pkg, place string, argv []string) (*harness.Launch, e
 	}
 	// Anything that identifies the session vmono is asked from is blanked.
 	overrides := map[string]string{"VMONO_LAUNCHER": config.LauncherDirect}
-	for _, key := range []string{"VMONO_PACKAGE", "VMONO_SESSION", "VMONO_ROOT", "VMONO_BRANCH", "VMONO_AUTHOR"} {
+	for _, key := range []string{"VMONO_PACKAGE", "VMONO_SESSION", "VMONO_ROOT", "VMONO_BRANCH", "VMONO_AUTHOR", "VMONO_HARNESS"} {
 		overrides[key] = ""
 	}
 	for _, kv := range settingsEnv() {

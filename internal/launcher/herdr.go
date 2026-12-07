@@ -232,7 +232,7 @@ func settingsEnv() []string {
 	for _, kv := range os.Environ() {
 		key, val, _ := strings.Cut(kv, "=")
 		switch key {
-		case "VMONO_PACKAGE", "VMONO_SESSION", "VMONO_ROOT", "VMONO_BRANCH", "VMONO_AUTHOR", "VMONO_LAUNCHER":
+		case "VMONO_PACKAGE", "VMONO_SESSION", "VMONO_ROOT", "VMONO_BRANCH", "VMONO_AUTHOR", "VMONO_HARNESS", "VMONO_LAUNCHER":
 			continue
 		}
 		if strings.HasPrefix(key, "VMONO_") && val != "" {

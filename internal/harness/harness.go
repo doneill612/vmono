@@ -153,15 +153,15 @@ func Prepare(c *core.Core, s *core.Session, harnessFlag string, start Start, ext
 // PrepareShell builds an invocation of the user's shell at a session root. The
 // session's generated files are refreshed as for Prepare, and the shell gets
 // the VMONO_* variables that identify the session but no harness's env.
-// VMONO_AUTHOR is blanked, since whoever types in the shell is not the agent
-// that may have asked for it. Nothing is recorded in the index, whose records
+// VMONO_AUTHOR and VMONO_HARNESS are blanked, since whoever types in the shell
+// is not the agent that may have asked for it. Nothing is recorded in the index, whose records
 // say which harness a session was last opened with.
 func PrepareShell(c *core.Core, s *core.Session) (*Launch, error) {
 	if _, err := c.Render(s); err != nil {
 		return nil, fmt.Errorf("refresh generated files: %w", err)
 	}
 	overrides := maps.Clone(core.SessionEnv(s))
-	overrides["VMONO_AUTHOR"] = ""
+	overrides["VMONO_AUTHOR"], overrides["VMONO_HARNESS"] = "", ""
 	return &Launch{
 		Name:      "shell",
 		Shell:     true,
@@ -210,11 +210,13 @@ func lookup(name string, h config.Harness) (string, error) {
 }
 
 // envOverrides returns the variables vmono sets for a harness: identity, which
-// says what it is working in, the author stamped on notes it writes, then the harness's own
+// says what it is working in, the harness's name, for the hooks that report its
+// conversations, the author stamped on notes it writes, then the harness's own
 // env from config, which wins over vmono's on a clash.
 func envOverrides(identity map[string]string, name string, h config.Harness) map[string]string {
 	overrides := maps.Clone(identity)
 	overrides["VMONO_AUTHOR"] = "agent:" + name
+	overrides["VMONO_HARNESS"] = name
 	for k, v := range h.Env {
 		overrides[k] = v
 	}

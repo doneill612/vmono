@@ -1,12 +1,17 @@
 package cli
 
 import (
+	"cmp"
+	"encoding/json"
+	"io"
 	"os"
 
 	"github.com/spf13/cobra"
 
+	"github.com/doneill612/vmono/internal/config"
 	"github.com/doneill612/vmono/internal/core"
 	"github.com/doneill612/vmono/internal/manifest"
+	"github.com/doneill612/vmono/internal/render"
 )
 
 // newHookCmd builds `vmono hook`, the entry points that harness integrations
@@ -18,7 +23,7 @@ func newHookCmd() *cobra.Command {
 		Short:  "Entry points that harness integrations call",
 		Hidden: true,
 	}
-	cmd.AddCommand(newHookSessionStartCmd(), newHookStatusCmd())
+	cmd.AddCommand(newHookSessionStartCmd(), newHookConversationCmd(), newHookStatusCmd())
 	return cmd
 }
 
@@ -86,21 +91,24 @@ func newHookStatusCmd() *cobra.Command {
 }
 
 // newHookSessionStartCmd builds `vmono hook session-start`, which the Claude
-// Code plugin runs when a conversation starts, resumes, or is compacted. It
-// prints the live state of the session the working directory is in, which
-// Claude Code adds to the conversation as context, so the agent knows each
-// member's branch, what is uncommitted and what is left to push without
+// Code plugin and Codex's hooks run when a conversation starts, resumes, or is
+// compacted. It records the conversation the harness describes on standard
+// input, then prints the live state of the session the working directory is in,
+// which the harness adds to the conversation as context, so the agent knows
+// each member's branch, what is uncommitted and what is left to push without
 // having to ask.
 //
 // It must never get in the way of a conversation. Outside a session it prints
 // nothing, and any failure to load the package or read git is treated the
 // same way: nothing is printed and the exit status is 0.
 func newHookSessionStartCmd() *cobra.Command {
-	return &cobra.Command{
+	var tool string
+	cmd := &cobra.Command{
 		Use:   "session-start",
 		Short: "Print the current session's live state as context for an agent",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			recordHookEvent(cmd.InOrStdin(), tool)
 			st, err := currentSessionStatus()
 			if err != nil || st == nil {
 				return nil
@@ -110,9 +118,125 @@ func newHookSessionStartCmd() *cobra.Command {
 			if err := writeStatusText(out, *st); err != nil {
 				return nil
 			}
-			fprintf(out, "\nThe vmono skill explains how to read and update the package. "+
-				"Commands: /vmono:status, /vmono:note [text], /vmono:push.\n")
+			fprintf(out, "\nThe vmono skill explains how to read and update the package.")
+			if tool == toolClaude {
+				fprintf(out, " Commands: /vmono:status, /vmono:note [text], /vmono:push.")
+			}
+			fprintf(out, "\n")
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&tool, "tool", toolClaude, "the program running the hook")
+	return cmd
+}
+
+// newHookConversationCmd builds `vmono hook conversation`, which the OpenCode
+// plugin and the Pi extension run to report a conversation. It records what it
+// reads on standard input, prints nothing and always exits 0.
+func newHookConversationCmd() *cobra.Command {
+	var tool string
+	cmd := &cobra.Command{
+		Use:   "conversation",
+		Short: "Record a harness conversation in the current session",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			recordHookEvent(cmd.InOrStdin(), tool)
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&tool, "tool", "", "the program running the hook")
+	return cmd
+}
+
+// The programs whose hooks vmono knows.
+const (
+	toolClaude   = "claude"
+	toolCodex    = "codex"
+	toolOpenCode = "opencode"
+	toolPi       = "pi"
+)
+
+// sourceTouch is the source of a report about a conversation that is only worth
+// noting if it is already recorded, such as a new title: OpenCode reports those
+// for the conversations of its subagents too.
+const sourceTouch = "touch"
+
+// hookEvent is what a hook says about a conversation, in the field names Claude
+// Code and Codex use, which vmono's own plugins follow.
+type hookEvent struct {
+	SessionID      string `json:"session_id"`
+	TranscriptPath string `json:"transcript_path"`
+	Source         string `json:"source"`
+	Title          string `json:"title"`
+	SessionTitle   string `json:"session_title"`
+}
+
+// maxHookInput bounds what is read from a hook.
+const maxHookInput = 64 << 10
+
+// recordHookEvent records the conversation described on in, in the session the
+// working directory is in. Like everything a hook does it is best effort: with
+// no session, no readable event or no harness for the tool, nothing happens. A
+// terminal is not read, since nobody there knows to type an event.
+func recordHookEvent(in io.Reader, tool string) {
+	if f, ok := in.(*os.File); ok {
+		if info, err := f.Stat(); err != nil || info.Mode()&os.ModeCharDevice != 0 {
+			return
+		}
+	}
+	data, err := io.ReadAll(io.LimitReader(in, maxHookInput))
+	if err != nil {
+		return
+	}
+	var ev hookEvent
+	if json.Unmarshal(data, &ev) != nil || ev.SessionID == "" {
+		return
+	}
+	c, err := loadCore()
+	if err != nil {
+		return
+	}
+	_, s, err := c.ResolveContext("")
+	if err != nil || s == nil {
+		return
+	}
+	name, h, ok := hookHarness(c.Cfg, tool)
+	if !ok {
+		return
+	}
+	title := cmp.Or(ev.Title, ev.SessionTitle)
+	if ev.Source == sourceTouch {
+		_ = c.TouchConversation(s, name, ev.SessionID, title)
+		return
+	}
+	_ = c.RecordConversation(s, manifest.Conversation{
+		Harness: name, Adapter: h.Adapter, ID: ev.SessionID, Source: ev.Source,
+		Title: title, Transcript: ev.TranscriptPath,
+	})
+}
+
+// hookHarness returns the configured harness a tool's hook is running as: the
+// one vmono launched, when it is of that tool's kind, else the one named after
+// the tool, else the first that runs it. Codex and Pi share an adapter, so for
+// them the program has to match too.
+func hookHarness(cfg config.Config, tool string) (string, config.Harness, bool) {
+	adapter, ok := map[string]string{
+		toolClaude:   render.AdapterClaudeCode,
+		toolCodex:    render.AdapterAgentSkills,
+		toolOpenCode: render.AdapterOpenCode,
+		toolPi:       render.AdapterAgentSkills,
+	}[tool]
+	if !ok {
+		return "", config.Harness{}, false
+	}
+	is := func(h config.Harness) bool {
+		return h.Adapter == adapter && (adapter != render.AdapterAgentSkills || h.Tool() == tool)
+	}
+	names := append([]string{os.Getenv("VMONO_HARNESS"), tool}, cfg.HarnessNames()...)
+	for _, name := range names {
+		if h, ok := cfg.Harness[name]; ok && is(h) {
+			return name, h, true
+		}
+	}
+	return "", config.Harness{}, false
 }

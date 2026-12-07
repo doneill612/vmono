@@ -81,6 +81,7 @@ func (c *Core) Inspect(s *Session) (InspectResult, error) {
 		}
 		out.Harness = ih
 		env["VMONO_AUTHOR"] = "agent:" + name
+		env["VMONO_HARNESS"] = name
 	}
 	out.LaunchEnv = env
 

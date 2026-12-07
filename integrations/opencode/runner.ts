@@ -55,7 +55,7 @@ const defaultMaxOutputBytes = 1024 * 1024
  * the user's own notes to the agent. Without them vmono goes by the working
  * directory alone.
  */
-const launchVariables = ["VMONO_PACKAGE", "VMONO_SESSION", "VMONO_ROOT", "VMONO_BRANCH", "VMONO_AUTHOR"]
+const launchVariables = ["VMONO_PACKAGE", "VMONO_SESSION", "VMONO_ROOT", "VMONO_BRANCH", "VMONO_AUTHOR", "VMONO_HARNESS"]
 
 /**
  * Returns a runner for the given executable. Arguments are passed as a list
