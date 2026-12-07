@@ -28,6 +28,13 @@ var Entries = []Entry{
 			"member. It is what a harness opens, and a package can have many side by side.",
 	},
 	{
+		Term:  "conversation",
+		Short: "one harness chat in a session, to resume later",
+		Long: "What a harness itself calls a session: one chat with the agent, with its " +
+			"own history. A vmono session can have several, one after another, and any " +
+			"can be resumed.",
+	},
+	{
 		Term:  "member",
 		Short: "a repo in a package",
 		Long: "A source repo included in a package. Every session has a worktree of " +
