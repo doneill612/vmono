@@ -46,9 +46,10 @@ None of which you have to use.
 
 | Key (sessions) | Does |
 | --- | --- |
-| `enter` | Open the menu: launch, launch with…, open shell, members, describe, sync, fetch, update, copy path, push, delete |
+| `enter` | Open the menu: launch, launch with…, resume…, open shell, members, describe, sync, fetch, update, copy path, push, delete |
 | `o` | Launch the default harness in the session |
 | `l` | Pick a harness |
+| `r` | Resume a [conversation](sessions.md#conversations): a new one, the latest, the harness's own list, or one of those listed. Also in the members view |
 | `t` | Open a shell at the session, where a launch would go |
 | `n` | Start a new session: see [the new session dialog](#the-new-session-dialog) |
 | `P` | [Push](sessions.md#pushing) the session: shows where each member's branch goes, what is uncommitted and left out, or what blocks it, then `y` pushes. Never forced |

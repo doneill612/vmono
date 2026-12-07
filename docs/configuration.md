@@ -48,6 +48,17 @@ Any CLI that takes its working directory as its project can be a harness. The `a
 
 A built-in harness listed without an adapter still running its built-in command gets its default one, so a config saved before an adapter existed picks it up. `init_args` are added when a harness is started to [initialize a package](package-init.md), with `{prompt}` replaced by the first prompt. Built-in harnesses have defaults; without any, vmono prints the prompt for you to paste.
 
+Four more lists say how to choose a [conversation](sessions.md#conversations), each added after `args`, with `{id}` replaced by the conversation's id. The built-in harnesses have defaults, filled in like `init_args`:
+
+| Key | Used for | `claude` | `opencode` | `codex` | `pi` |
+| --- | --- | --- | --- | --- | --- |
+| `new_args` | a new conversation under an id vmono assigns | `--session-id {id}` | | | |
+| `resume_args` | `--resume` | `--resume {id}` | `--session {id}` | `resume {id}` | `--session {id}` |
+| `continue_args` | `--continue` | `--continue` | `--continue` | `resume --last` | `--continue` |
+| `pick_args` | `--pick` | `--resume` | | `resume` | `--resume` |
+
+A harness without a list cannot be asked for that. `new_args` is left out when you pass arguments after `--`, or when `args` already chooses a conversation. A harness is launched with `VMONO_HARNESS` set to its name, so its hooks record conversations under it.
+
 ## Authentication
 
 vmono runs the system `git` for everything and keeps no credentials of its own, so whatever lets `git fetch` work in a source repo works here: an SSH key in your agent, or a credential helper such as the one `gh auth setup-git` installs.

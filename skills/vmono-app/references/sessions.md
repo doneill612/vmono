@@ -29,7 +29,8 @@ instance by removing a branch or a worktree.
 Your conversation is not rooted in the new session, so the session's
 instructions, vmono skill and harness settings are not loaded here. Tell the user
 to open it with `vmono open`, which starts their harness at the session's
-directory, or from the terminal UI. `vmono shell-init` gives them a shell function
+directory, or from the terminal UI, either of which can also resume an earlier
+conversation there. `vmono shell-init` gives them a shell function
 to change into a session.
 
 `vmono open` takes over a terminal and starts an agent, so leave it to the user
