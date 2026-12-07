@@ -70,7 +70,7 @@ func (m *describeModel) load() tea.Cmd {
 			return describeMsg{id: id, pkg: p, err: err}
 		}
 		if session == "" {
-			return describeMsg{id: id, pkg: p, build: func(w int) string { return describePackage(p, rows, nil, nil, w) }}
+			return describeMsg{id: id, pkg: p, build: func(w int) string { return describePackage(p, rows, nil, nil, nil, w) }}
 		}
 		s, err := c.LoadSession(p, session)
 		if err != nil {
@@ -82,7 +82,8 @@ func (m *describeModel) load() tea.Cmd {
 		}
 		st := c.Status(s)
 		if member == "" {
-			return describeMsg{id: id, pkg: p, build: func(w int) string { return describePackage(p, rows, &ins, &st, w) }}
+			convs := c.Conversations(s)
+			return describeMsg{id: id, pkg: p, build: func(w int) string { return describePackage(p, rows, &ins, &st, convs, w) }}
 		}
 		for i, im := range ins.Members {
 			if im.Name == member {
@@ -216,9 +217,9 @@ func textBlock(title, text string, w int) string {
 }
 
 // describePackage renders the package detail view. With ins and st (a
-// session was given) it also shows that session's branch and each member's
-// live state; without them it shows the package as defined.
-func describePackage(p *core.Package, sessions []core.SessionSummary, ins *core.InspectResult, st *core.SessionStatus, w int) string {
+// session was given) it also shows that session's branch, its conversations
+// and each member's live state; without them it shows the package as defined.
+func describePackage(p *core.Package, sessions []core.SessionSummary, ins *core.InspectResult, st *core.SessionStatus, convs []manifest.Conversation, w int) string {
 	var b strings.Builder
 	h := "default"
 	if p.M.Harness != "" {
@@ -276,6 +277,17 @@ func describePackage(p *core.Package, sessions []core.SessionSummary, ins *core.
 	}
 	for _, s := range sessions {
 		b.WriteString("   " + styleLabel.Render(s.Name) + styleDim.Render("  "+s.Branch) + "\n")
+	}
+
+	if ins != nil {
+		b.WriteString("\n " + styleHeaderCol.Render("CONVERSATIONS") + "\n")
+		if len(convs) == 0 {
+			b.WriteString("   " + styleDim.Render("none yet") + "\n")
+		}
+		for _, conv := range convs {
+			b.WriteString("   " + styleLabel.Render(truncate(conversationName(conv), max(w-5, 10))) + "\n")
+			b.WriteString("     " + styleDim.Render(truncate(conv.Harness+"  "+ago(conv.LastSeen)+"  "+conv.ID, w-7)) + "\n")
+		}
 	}
 
 	b.WriteString("\n " + styleHeaderCol.Render("MEMBERS") + "\n")

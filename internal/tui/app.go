@@ -28,6 +28,9 @@ type LaunchRequest struct {
 	Package string
 	Session string
 	Harness string
+	// Start is the conversation the harness starts with; the zero value is a
+	// new one.
+	Start harness.Start
 	// Shell opens the user's shell instead of a harness.
 	Shell bool
 	// Init initializes the package instead of opening a session of it.
@@ -576,7 +579,7 @@ func handoff(c *core.Core, req *LaunchRequest) (message string, again bool, err 
 	if req.Shell {
 		l, err = harness.PrepareShell(c, sess)
 	} else {
-		l, err = harness.Prepare(c, sess, req.Harness, harness.Start{}, nil)
+		l, err = harness.Prepare(c, sess, req.Harness, req.Start, nil)
 	}
 	if err != nil {
 		return "", true, err

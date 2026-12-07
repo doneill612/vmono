@@ -276,9 +276,12 @@ func buildPackagePreview(p *core.Package, sessions []core.SessionSummary) func(w
 	}
 }
 
+// previewConversations is how many conversations the session preview lists.
+const previewConversations = 3
+
 // buildSessionPreview renders one session for the preview pane: its branch,
 // state, and each member's mode, branch or ref and working tree state.
-func buildSessionPreview(sum core.SessionSummary, st core.SessionStatus) func(w int) string {
+func buildSessionPreview(sum core.SessionSummary, st core.SessionStatus, convs []manifest.Conversation) func(w int) string {
 	return func(w int) string {
 		var b strings.Builder
 		b.WriteString("\n")
@@ -295,6 +298,16 @@ func buildSessionPreview(sum core.SessionSummary, st core.SessionStatus) func(w 
 		b.WriteString(previewSection("MEMBERS"))
 		for _, ms := range st.Members {
 			b.WriteString(memberPreviewLine(ms, w))
+		}
+		if len(convs) > 0 {
+			b.WriteString(previewSection("CONVERSATIONS"))
+			for _, conv := range convs[:min(len(convs), previewConversations)] {
+				b.WriteString(" " + truncate(conversationName(conv), max(w-2, 10)) + "\n")
+				b.WriteString("   " + styleDim.Render(conv.Harness+"  "+ago(conv.LastSeen)) + "\n")
+			}
+			if more := len(convs) - previewConversations; more > 0 {
+				b.WriteString(" " + styleDim.Render(fmt.Sprintf("and %d more; r to resume one", more)) + "\n")
+			}
 		}
 		return b.String()
 	}
