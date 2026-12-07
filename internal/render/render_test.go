@@ -38,6 +38,7 @@ func TestAgentsBlockContents(t *testing.T) {
 		BeginMarker, EndMarker, "# Package: platform-auth · session work", "Move token refresh",
 		"## Context", "Ticket PLAT-412.", "| `api-gateway/` | active | `work` |",
 		`Owns \| refresh endpoint.`, "| `_ref/contracts/` | reference | `origin/HEAD` |", "Never edit anything under `_ref/`",
+		`(cd "MEMBER_PATH" && git status)`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("block missing %q\n%s", want, got)
@@ -172,7 +173,9 @@ func TestSkillTeachesPushingAndWhatFollows(t *testing.T) {
 
 func TestSkillExplainsSessions(t *testing.T) {
 	body := SkillMarkdown()
-	for _, want := range []string{"VMONO_SESSION", "session", "every session", "vmono session rm"} {
+	for _, want := range []string{
+		"VMONO_SESSION", "session", "every session", "vmono session rm", `(cd "MEMBER_PATH" && git status)`,
+	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("skill missing %q", want)
 		}

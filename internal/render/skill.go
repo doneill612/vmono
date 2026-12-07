@@ -127,8 +127,7 @@ Each active member is on a branch of its own repository, and that branch is the
 result: it is what gets pushed and what a pull request is opened from. There is
 nothing to merge back. When the user says the work is done:
 
-1. Commit your work in every member, with ` + "`git -C MEMBER`" + ` from the session root. Only
-   commits are pushed.
+1. Commit your work from each member's worktree. Only commits are pushed.
 2. Preview with ` + "`vmono session review --json`" + `. It changes nothing and needs no
    permission.
 3. Report, per member: the branch, how many commits it has, and anything uncommitted or
@@ -175,8 +174,8 @@ and make sure nothing else is working in the session. Each member is one of:
   commit it and run the update again. If history was rewritten, explain that to the user
   and ask; never run ` + "`git reset --hard`" + ` or force-push on your own.
 - ` + "`conflict`" + `: it was aborted and the member is unchanged. ` + "`conflicts`" + ` lists the files and
-  ` + "`reason`" + ` gives the git commands that reproduce it. Run them with ` + "`git -C MEMBER`" + `
-  and resolve keeping both sides' intent. For a rebase, ` + "`git add`" + ` the files and run
+  ` + "`reason`" + ` gives the git commands that reproduce it. Run them from the affected member's
+  worktree and resolve keeping both sides' intent. For a rebase, ` + "`git add`" + ` the files and run
   ` + "`git -c core.editor=true rebase --continue`" + `; for a merge, commit it. Then run the update
   again. Ask the user if the right resolution is not clear.
 - ` + "`failed`" + `: report ` + "`reason`" + ` to the user.
@@ -224,9 +223,9 @@ const skillRules = `## What you must not do
   around a permission prompt.
 - Never force-push, and never push with ` + "`git push`" + `.
 - Never edit anything under ` + "`_ref/`" + `. Reference members are read-only context.
-- Never touch another session's directory. Run git in a member of your own session as
-  ` + "`git -C MEMBER`" + ` from the session root rather than ` + "`cd`" + `-ing into it; a bare ` + "`git`" + `
-  there acts on the session's own repository.
+- Never touch another session's directory. Run Git commands with the member's worktree as
+  their working directory so existing shell permission rules apply. In Bash, use
+  ` + "`(cd \"MEMBER_PATH\" && git status)`" + ` to keep your shell at the session root.
 
 ## When changes take effect
 
