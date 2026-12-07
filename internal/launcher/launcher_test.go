@@ -391,3 +391,35 @@ func TestTmuxFindsTheHarnessWindow(t *testing.T) {
 		}
 	}
 }
+
+// recorded makes a launch note every Opened call it gets.
+func recorded(l *harness.Launch) (*harness.Launch, *[]bool) {
+	var calls []bool
+	l.OnOpen = func(started bool) { calls = append(calls, started) }
+	return l, &calls
+}
+
+// TestTmuxRecordsALaunchOnce checks that a launch is recorded once, saying
+// whether it started the harness or went to one that was running.
+func TestTmuxRecordsALaunchOnce(t *testing.T) {
+	for name, c := range map[string]struct {
+		fake    fakeTmux
+		started bool
+	}{
+		"new session":    {fakeTmux{newID: "$1"}, true},
+		"harness window": {fakeTmux{sessions: "$1\tpay.ments/work\n", windows: "@1\t" + RoleHarness + "\n"}, false},
+		"only a shell":   {fakeTmux{sessions: "$1\tpay.ments/work\n", windows: "@1\t" + RoleShell + "\n"}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("TMUX", "x")
+			c.fake.install(t)
+			l, calls := recorded(testLaunch())
+			if _, err := (Tmux{}).Launch(l, Opts{}); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(*calls, []bool{c.started}) {
+				t.Errorf("recorded %v, want [%v]", *calls, c.started)
+			}
+		})
+	}
+}

@@ -50,6 +50,21 @@ type Launch struct {
 	// Harness and Args are empty. A launcher puts a shell somewhere new
 	// each time, instead of going to the harness that is already running.
 	Shell bool
+	// OnOpen, when set, records that the session was opened with this harness.
+	// started says that this launch is what starts the harness, rather than
+	// going to one that is already running. It is called through Opened.
+	OnOpen func(started bool)
+}
+
+// Opened records that the session was opened, once, from where the harness
+// starts or is found running. Run does it for a harness started in place, and
+// a launcher that starts one elsewhere, or finds it there, does it itself. A
+// launcher that has vmono start the harness again, as herdr does, leaves it to
+// that second run.
+func (l *Launch) Opened(started bool) {
+	if l.OnOpen != nil {
+		l.OnOpen(started)
+	}
 }
 
 // ExitError carries a child harness's exit status so vmono can exit with
@@ -81,10 +96,10 @@ func Available(h config.Harness) bool {
 	return err == nil
 }
 
-// Prepare performs launch steps 1 to 4: resolve the harness, quick-sync the
-// session's generated files (never touching git), append a launch record to
-// the index, and build the working directory, the session root, and the
-// environment.
+// Prepare performs launch steps 1 to 3: resolve the harness, quick-sync the
+// session's generated files (never touching git), and build the invocation,
+// with the session root as its working directory, and its environment. The
+// launch record is appended to the index when the launch is Opened.
 func Prepare(c *core.Core, s *core.Session, harnessFlag string, extraArgs []string) (*Launch, error) {
 	name, h, err := Resolve(c.Cfg, s.Pkg.M, harnessFlag)
 	if err != nil {
@@ -97,9 +112,6 @@ func Prepare(c *core.Core, s *core.Session, harnessFlag string, extraArgs []stri
 	if _, err := c.Render(s); err != nil {
 		return nil, fmt.Errorf("refresh generated files: %w", err)
 	}
-	c.Idx.RecordLaunch(s.Pkg.Name, s.Name, name, time.Now())
-	_ = c.Idx.Save()
-
 	args := append(append([]string(nil), h.Args...), extraArgs...)
 	return &Launch{
 		Name:      name,
@@ -111,6 +123,10 @@ func Prepare(c *core.Core, s *core.Session, harnessFlag string, extraArgs []stri
 		Package:   s.Pkg.Name,
 		Session:   s.Name,
 		Overrides: envOverrides(core.SessionEnv(s), name, h),
+		OnOpen: func(bool) {
+			c.Idx.RecordLaunch(s.Pkg.Name, s.Name, name, time.Now())
+			_ = c.Idx.Save()
+		},
 	}, nil
 }
 
@@ -206,6 +222,7 @@ func buildEnv(base []string, overrides map[string]string) []string {
 // harness runs as a child with inherited stdio and its exit status is
 // returned as an *ExitError when non-zero.
 func Run(l *Launch, replace bool) error {
+	l.Opened(true)
 	if replace {
 		if err := execReplace(l); !errors.Is(err, errReplaceUnsupported) {
 			return err

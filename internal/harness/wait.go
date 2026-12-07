@@ -25,6 +25,7 @@ func RunAndReturn(l *Launch, _ bool) error {
 	signal.Notify(sigs, append([]os.Signal{os.Interrupt}, stopSignals...)...)
 	defer signal.Stop(sigs)
 
+	l.Opened(true)
 	cmd := command(l)
 	if err := cmd.Start(); err != nil {
 		return err

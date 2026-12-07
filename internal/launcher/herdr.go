@@ -94,6 +94,8 @@ func (h Herdr) Launch(l *harness.Launch, _ Opts) (Result, error) {
 		if err := herdr.RunIn(pane, line); err != nil {
 			return HandedOff, err
 		}
+	} else if !l.Shell {
+		l.Opened(false)
 	}
 	if h.NoFocus || byAgent() {
 		fmt.Fprintf(os.Stderr, "vmono: %s in herdr workspace %q; show it with: herdr workspace focus %s\n", notice(l), tag, id)

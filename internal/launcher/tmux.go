@@ -125,11 +125,13 @@ func (t Tmux) Launch(l *harness.Launch, opts Opts) (Result, error) {
 		if id, err = createTmuxSession(l, tag); err != nil {
 			return HandedOff, err
 		}
+		l.Opened(true)
 	} else {
-		window, err := tmuxWindow(id, l)
+		window, started, err := tmuxWindow(id, l)
 		if err != nil {
 			return HandedOff, err
 		}
+		l.Opened(started)
 		// Selecting a window would move a user who is already in the session.
 		if !t.NoSwitch {
 			if _, err := tmuxRun("select-window", "-t", window); err != nil {
@@ -262,12 +264,12 @@ func createTmuxSession(l *harness.Launch, tag string) (string, error) {
 
 // tmuxWindow returns the window of an existing tmux session to show for a
 // launch: the harness's own for a harness, if it has one, and otherwise a new
-// one.
-func tmuxWindow(id string, l *harness.Launch) (string, error) {
+// one, in which case started is true.
+func tmuxWindow(id string, l *harness.Launch) (window string, started bool, err error) {
 	if !l.Shell {
 		out, err := tmuxRun("list-windows", "-t", id, "-F", "#{window_id}\t#{"+RoleOption+"}")
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
 		var windows []tmuxRole
 		for _, line := range strings.Split(out, "\n") {
@@ -276,17 +278,17 @@ func tmuxWindow(id string, l *harness.Launch) (string, error) {
 			}
 		}
 		if window := harnessWindow(windows); window != "" {
-			return window, nil
+			return window, false, nil
 		}
 	}
 	// The trailing colon makes tmux read the id as a session, not a window.
 	out, err := tmuxRun(startArgs(l, "new-window", "-d", "-P", "-F", "#{window_id}", "-t", id+":")...)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
-	window := strings.TrimSpace(out)
+	window = strings.TrimSpace(out)
 	tagTmuxWindow(window, l)
-	return window, nil
+	return window, true, nil
 }
 
 // startArgs completes a new-session or new-window command with the directory,

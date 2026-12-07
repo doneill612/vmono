@@ -138,8 +138,17 @@ func TestHerdrReusesTheWorkspace(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &fakeHerdr{snap: tc.snap, busy: tc.busy}
 			f.install(t)
-			if _, err := (Herdr{}).Launch(herdrLaunch(dir), Opts{}); err != nil {
+			l, calls := recorded(herdrLaunch(dir))
+			if _, err := (Herdr{}).Launch(l, Opts{}); err != nil {
 				t.Fatal(err)
+			}
+			// What gets typed records the launch when it runs.
+			var want []bool
+			if !tc.runs {
+				want = []bool{false}
+			}
+			if !slices.Equal(*calls, want) {
+				t.Errorf("recorded %v, want %v", *calls, want)
 			}
 			if f.ran("workspace create") != tc.create || f.ran("pane run") != tc.runs || !f.ran("workspace focus") {
 				t.Errorf("calls =\n%s", strings.Join(f.calls, "\n"))
