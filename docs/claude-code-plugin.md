@@ -10,7 +10,7 @@ For Claude Code, vmono writes a plugin into every session at `.claude/skills/vmo
 | SessionStart hook | Runs `vmono hook session-start` when a conversation starts, resumes, is cleared, forked or compacted, and adds the session's live state to the context: each member's branch, uncommitted files, and how far it is from pushed and merged |
 | `/vmono:status` | Summarizes that state on request, including anything merged or that would block a push |
 | `/vmono:note [text]` | Records a package note from your text; with none, proposes one from the conversation and asks first |
-| `/vmono:push` | Pushes the session: commit in every member, preview with `vmono session review`, which needs no permission, say what will be pushed, and run `vmono session push`, which Claude Code still asks you about |
+| `/vmono:push` | Pushes the session: commit in every member, preview with `vmono session review`, which needs no permission, say what will be pushed, and run `vmono session push`, which follows your permission mode |
 
 The hook runs the bare command `vmono`, so `vmono` must be on `PATH` for the harness, as the skill's own commands already assume. It prints nothing outside a session and never fails a start.
 

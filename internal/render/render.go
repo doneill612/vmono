@@ -29,6 +29,10 @@ type Options struct {
 	// OpenCodeV2 selects OpenCode's V2 permissions array instead of the
 	// 1.x permission object.
 	OpenCodeV2 bool
+	// OpenCodeSkipPushEditAsk leaves out OpenCode's ask rules for `vmono
+	// session push` and `vmono edit`. It is the inverse of the config's
+	// opencode_ask_push_edit, so that unset Options still ask.
+	OpenCodeSkipPushEditAsk bool
 }
 
 // has reports whether an adapter is enabled.
@@ -218,7 +222,7 @@ func Render(sessionDir string, m *manifest.Manifest, s *manifest.Session, opts O
 		}
 	}
 	if opts.has(AdapterOpenCode) {
-		if err := renderOpenCode(w, m, opts.OpenCodeV2); err != nil {
+		if err := renderOpenCode(w, m, opts); err != nil {
 			return w.changed, fmt.Errorf("opencode adapter: %w", err)
 		}
 	}

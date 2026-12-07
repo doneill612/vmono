@@ -73,7 +73,7 @@ The plugin does not create, update, sync or remove packages, sessions or members
 
 ## Permissions
 
-What you do through the plugin does not pass through OpenCode's permission system: your confirmation is the check. A `vmono session push` that the agent runs in its shell still asks, as [Safety](safety.md#what-your-harness-enforces) describes. The plugin's push and note methods belong to the OpenCode server, so anything able to call that server can use them without a permission prompt.
+What you do through the plugin does not pass through OpenCode's permission system: your confirmation is the check. A `vmono session push` that the agent runs in its shell asks by default, as [Safety](safety.md#what-your-harness-enforces) describes. The plugin's push and note methods belong to the OpenCode server, so anything able to call that server can use them without a permission prompt.
 
 ## Updating and removing
 

@@ -65,6 +65,10 @@ type Config struct {
 	// asked. It is off by default, and does nothing while CheckForUpdates is
 	// off.
 	AutoUpdate bool `toml:"auto_update"`
+	// OpenCodeAskPushEdit keeps the rules that make OpenCode ask before `vmono
+	// session push` and `vmono edit`. It is on by default, since OpenCode would
+	// otherwise run them without asking.
+	OpenCodeAskPushEdit bool `toml:"opencode_ask_push_edit"`
 	// Hooks are the commands run at points in every session's life, by name.
 	Hooks map[string]Hook `toml:"hooks,omitempty"`
 
@@ -204,17 +208,18 @@ func DefaultHarnesses() map[string]Harness {
 // Defaults returns the built-in configuration.
 func Defaults() Config {
 	return Config{
-		CheckForUpdates: true,
-		PackageRoot:     "~/.vmono",
-		ScanDepth:       2,
-		FetchOnCreate:   true,
-		DefaultHarness:  "claude",
-		AutoCommit:      true,
-		ReturnToTUI:     runtime.GOOS == "windows",
-		Launcher:        LauncherDirect,
-		TmuxSwitch:      true,
-		HerdrFocus:      true,
-		Harness:         DefaultHarnesses(),
+		CheckForUpdates:     true,
+		PackageRoot:         "~/.vmono",
+		ScanDepth:           2,
+		FetchOnCreate:       true,
+		DefaultHarness:      "claude",
+		AutoCommit:          true,
+		ReturnToTUI:         runtime.GOOS == "windows",
+		Launcher:            LauncherDirect,
+		TmuxSwitch:          true,
+		HerdrFocus:          true,
+		OpenCodeAskPushEdit: true,
+		Harness:             DefaultHarnesses(),
 	}
 }
 
@@ -352,6 +357,9 @@ func overlay(dst *Config, src Config, present map[string]bool) {
 	}
 	if present["herdr_focus"] {
 		dst.HerdrFocus = src.HerdrFocus
+	}
+	if present["opencode_ask_push_edit"] {
+		dst.OpenCodeAskPushEdit = src.OpenCodeAskPushEdit
 	}
 	if present["hooks"] {
 		dst.Hooks = src.Hooks

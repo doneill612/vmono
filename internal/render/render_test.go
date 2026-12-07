@@ -38,6 +38,7 @@ func TestAgentsBlockContents(t *testing.T) {
 		BeginMarker, EndMarker, "# Package: platform-auth · session work", "Move token refresh",
 		"## Context", "Ticket PLAT-412.", "| `api-gateway/` | active | `work` |",
 		`Owns \| refresh endpoint.`, "| `_ref/contracts/` | reference | `origin/HEAD` |", "Never edit anything under `_ref/`",
+		`(cd "MEMBER_PATH" && git status)`,
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("block missing %q\n%s", want, got)
@@ -161,7 +162,8 @@ func TestSkillTeachesPushingAndWhatFollows(t *testing.T) {
 	}
 	for _, want := range []string{
 		"vmono session review --json", "vmono session push --json", "Push only when the user asks", "Never use `git push`",
-		"vmono session update --json", "git -c core.editor=true rebase --continue", "Never rebase or amend commits that have been pushed",
+		"vmono session update --json", `(cd "MEMBER_PATH" && git add -- "FILE")`,
+		`(cd "MEMBER_PATH" && git -c core.editor=true rebase --continue)`, "Never rebase or amend commits that have been pushed",
 		"squash", "`remote-deleted`", "vmono session rm PACKAGE/SESSION", "--delete-branches", "Never remove the session", "git rebase --onto BASE LAST_MERGED_COMMIT",
 	} {
 		if !strings.Contains(body, want) {
@@ -172,7 +174,9 @@ func TestSkillTeachesPushingAndWhatFollows(t *testing.T) {
 
 func TestSkillExplainsSessions(t *testing.T) {
 	body := SkillMarkdown()
-	for _, want := range []string{"VMONO_SESSION", "session", "every session", "vmono session rm"} {
+	for _, want := range []string{
+		"VMONO_SESSION", "session", "every session", "vmono session rm", `(cd "MEMBER_PATH" && git status)`,
+	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("skill missing %q", want)
 		}

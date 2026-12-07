@@ -178,3 +178,32 @@ func TestOpenCodeKeepsThePlainSkill(t *testing.T) {
 		}
 	}
 }
+
+// TestOpenCodePushEditAsk checks that the push and edit asks are written unless
+// left out, in both config forms, and that the removal commands always ask.
+func TestOpenCodePushEditAsk(t *testing.T) {
+	for _, v2 := range []bool{false, true} {
+		for _, skip := range []bool{false, true} {
+			dir, m := pkgWithMembers(t, false)
+			opts := Options{Adapters: []string{AdapterOpenCode}, OpenCodeV2: v2, OpenCodeSkipPushEditAsk: skip}
+			if _, err := Render(dir, m, testSession(m), opts); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(filepath.Join(dir, openCodeConfigPath))
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := string(data)
+			for _, cmd := range []string{"vmono rm *", "vmono delete *", "vmono session rm *"} {
+				if !strings.Contains(out, cmd) {
+					t.Errorf("v2=%v skip=%v: missing ask for %q", v2, skip, cmd)
+				}
+			}
+			for _, cmd := range []string{"vmono session push *", "vmono edit *"} {
+				if strings.Contains(out, cmd) == skip {
+					t.Errorf("v2=%v skip=%v: rule for %q present=%v", v2, skip, cmd, skip)
+				}
+			}
+		}
+	}
+}

@@ -68,7 +68,7 @@ func AgentsBlock(m *manifest.Manifest, s *manifest.Session) string {
 
 	b.WriteString("## Working rules\n\n")
 	b.WriteString("- Active members are git worktrees on the branch listed above. Edit and commit in them.\n")
-	b.WriteString("- Run git commands from inside the member's directory, never from the package root.\n")
+	b.WriteString("- Run Git commands with the member's directory as their working directory so existing shell permission rules apply. In Bash, use a subshell such as `(cd \"MEMBER_PATH\" && git status)` to keep your shell at the session root. Use the path from the Members table.\n")
 	b.WriteString("- Commit per member; each member is its own repository.\n")
 	b.WriteString("- Those branches are the result. When the user says the work is done, commit in every member and preview with `vmono session review`. Push only when the user asks, with `vmono session push`; never with `git push`, and never force.\n")
 	b.WriteString("- Never edit anything under `_ref/`. Reference members are read-only context.\n")

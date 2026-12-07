@@ -49,6 +49,27 @@ command = "xcmd"
 	}
 }
 
+// TestOpenCodeAskPushEdit pins that OpenCode asks before push and edit unless
+// the file turns it off.
+func TestOpenCodeAskPushEdit(t *testing.T) {
+	for content, want := range map[string]bool{
+		"":                                 true,
+		"opencode_ask_push_edit = false\n": false,
+	} {
+		file := filepath.Join(t.TempDir(), "config.toml")
+		if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := readFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.OpenCodeAskPushEdit != want {
+			t.Errorf("%q: OpenCodeAskPushEdit = %v, want %v", content, cfg.OpenCodeAskPushEdit, want)
+		}
+	}
+}
+
 // TestCheckForUpdates pins that the TUI's update check is on by default and
 // can be turned off in the file or the environment, which wins.
 func TestCheckForUpdates(t *testing.T) {

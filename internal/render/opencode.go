@@ -87,16 +87,16 @@ func RewriteOpenCodeResource(memberPath, action, resource string, e Effect) (str
 // renderOpenCode writes opencode.json, member skills and nothing else.
 // The allow rules for vmono's read-only commands come first, then the member
 // permission rules in manifest order, then vmono's own so that, with
-// OpenCode's last-match-wins, the `_ref/**` edit deny and the ask rules for
-// `vmono rm` / `vmono delete` / `vmono session rm` / `vmono session push` /
-// `vmono edit` cannot be overridden. The read-only
+// OpenCode's last-match-wins, the `_ref/**` edit deny and vmono's ask rules
+// (see vmonoOpenCodeRules) cannot be overridden. The read-only
 // allows go first so that a member's stricter rule for the same command, or a
 // broader one such as `bash "*": "ask"`, still wins over them.
 //
 // Unlike the spec's illustrative `"*": "allow"`, no catch-all edit allow is
 // written: it would silently override a user's own stricter edit setting.
 // Unmatched paths fall through to the user's configuration.
-func renderOpenCode(w *writer, m *manifest.Manifest, v2 bool) error {
+func renderOpenCode(w *writer, m *manifest.Manifest, opts Options) error {
+	v2 := opts.OpenCodeV2
 	rules := &ocRules{}
 	for _, c := range vmonoReadOnlyCommands {
 		rules.add(ocRule{"bash", c.openCodeResource(), EffectAllow}, false)
@@ -108,7 +108,7 @@ func renderOpenCode(w *writer, m *manifest.Manifest, v2 bool) error {
 			}
 		}
 	}
-	for _, r := range vmonoOpenCodeRules(w.dir, v2) {
+	for _, r := range vmonoOpenCodeRules(w.dir, opts) {
 		rules.add(r, true)
 	}
 
@@ -131,22 +131,29 @@ func renderOpenCode(w *writer, m *manifest.Manifest, v2 bool) error {
 	return syncMemberSkills(w, m, skillRoot{dest: ".opencode/skills", sources: []string{".opencode/skills", ".claude/skills"}})
 }
 
-// vmonoOpenCodeRules returns the rules vmono always keeps. V2 matches whole
+// vmonoOpenCodeRules returns vmono's own rules: reference members are never
+// edited, and the vmono commands that remove something ask first. So do
+// `session push` and `edit`, unless opts leaves them out. V2 matches whole
 // normalized paths and does not document what they are relative to, so the
 // `_ref` deny is written both relative and absolute.
-func vmonoOpenCodeRules(pkgDir string, v2 bool) []ocRule {
+func vmonoOpenCodeRules(pkgDir string, opts Options) []ocRule {
 	rules := []ocRule{{"edit", "_ref/**", EffectDeny}}
-	if v2 {
+	if opts.OpenCodeV2 {
 		abs := strings.ReplaceAll(pkgDir, `\`, "/")
 		rules = append(rules, ocRule{"edit", strings.TrimRight(abs, "/") + "/_ref/**", EffectDeny})
 	}
-	return append(rules,
+	rules = append(rules,
 		ocRule{"bash", "vmono rm *", EffectAsk},
 		ocRule{"bash", "vmono delete *", EffectAsk},
 		ocRule{"bash", "vmono session rm *", EffectAsk},
-		ocRule{"bash", "vmono session push *", EffectAsk},
-		ocRule{"bash", "vmono edit *", EffectAsk},
 	)
+	if !opts.OpenCodeSkipPushEditAsk {
+		rules = append(rules,
+			ocRule{"bash", "vmono session push *", EffectAsk},
+			ocRule{"bash", "vmono edit *", EffectAsk},
+		)
+	}
+	return rules
 }
 
 // orderedObject is a JSON object that keeps insertion order, which
