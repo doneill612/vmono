@@ -162,7 +162,8 @@ func TestSkillTeachesPushingAndWhatFollows(t *testing.T) {
 	}
 	for _, want := range []string{
 		"vmono session review --json", "vmono session push --json", "Push only when the user asks", "Never use `git push`",
-		"vmono session update --json", "git -c core.editor=true rebase --continue", "Never rebase or amend commits that have been pushed",
+		"vmono session update --json", `(cd "MEMBER_PATH" && git add -- "FILE")`,
+		`(cd "MEMBER_PATH" && git -c core.editor=true rebase --continue)`, "Never rebase or amend commits that have been pushed",
 		"squash", "`remote-deleted`", "vmono session rm PACKAGE/SESSION", "--delete-branches", "Never remove the session", "git rebase --onto BASE LAST_MERGED_COMMIT",
 	} {
 		if !strings.Contains(body, want) {

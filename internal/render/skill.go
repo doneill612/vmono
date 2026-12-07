@@ -175,9 +175,11 @@ and make sure nothing else is working in the session. Each member is one of:
   and ask; never run ` + "`git reset --hard`" + ` or force-push on your own.
 - ` + "`conflict`" + `: it was aborted and the member is unchanged. ` + "`conflicts`" + ` lists the files and
   ` + "`reason`" + ` gives the git commands that reproduce it. Run them from the affected member's
-  worktree and resolve keeping both sides' intent. For a rebase, ` + "`git add`" + ` the files and run
-  ` + "`git -c core.editor=true rebase --continue`" + `; for a merge, commit it. Then run the update
-  again. Ask the user if the right resolution is not clear.
+  worktree and resolve keeping both sides' intent. From the session root in Bash, stage each
+  resolved file with ` + "`(cd \"MEMBER_PATH\" && git add -- \"FILE\")`" + `. For a rebase, continue with
+  ` + "`(cd \"MEMBER_PATH\" && git -c core.editor=true rebase --continue)`" + `. For a merge, commit in
+  the affected worktree. Then run the update again from the session root. Ask the user if
+  the right resolution is not clear.
 - ` + "`failed`" + `: report ` + "`reason`" + ` to the user.
 
 Never rebase or amend commits that have been pushed. Where a rebase is wanted on a pushed
