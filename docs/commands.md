@@ -30,7 +30,8 @@ Every read command takes `--json`. Anything that could discard work refuses unle
 | `vmono describe [pkg] --purpose T \| --context T \| --overview T` | Replace the purpose, context or overview (`--purpose-file`, `--context-file`, `--overview-file` too) |
 | `vmono role [pkg] <member> TEXT` | Set a member's role |
 | `vmono note [pkg] TEXT` | Append a note to the package, stamped with time and author |
-| `vmono open [pkg[/session]] [--harness H] [-- ARGS]` | Launch a harness at a session root |
+| `vmono open [pkg[/session]] [--harness H] [--continue \| --resume ID \| --pick] [-- ARGS]` | Launch a harness at a session root, with a new [conversation](sessions.md#conversations), its latest one, the one named, or one picked in its own list |
+| `vmono conversations [pkg[/session]]` | List the session's harness [conversations](sessions.md#conversations), the one seen last first |
 | `vmono open [pkg[/session]] --shell` | Open your shell at a session root instead, with the session's `VMONO_*` variables, wherever the `launcher` setting would put the harness |
 | `vmono path [pkg[/session]]` | Print a session's path, or the package's when no session is meant |
 | `vmono delete <pkg> [--force] [--delete-branches]` | Tear down a package and every one of its sessions |

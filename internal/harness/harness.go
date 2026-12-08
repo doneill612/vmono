@@ -27,8 +27,13 @@ type Launch struct {
 	Dir string
 	// Path is the resolved executable.
 	Path string
-	// Args are the harness's configured args followed by pass-through args.
+	// Args are the harness's configured args, those that choose the
+	// conversation, then the pass-through args.
 	Args []string
+	// Start is the conversation asked for, and Extra the pass-through args.
+	// A launcher that has vmono start the harness again hands both on.
+	Start Start
+	Extra []string
 	// Env is the complete environment for the process.
 	Env []string
 	// Package and Session name the session being launched. A launcher that
@@ -50,6 +55,21 @@ type Launch struct {
 	// Harness and Args are empty. A launcher puts a shell somewhere new
 	// each time, instead of going to the harness that is already running.
 	Shell bool
+	// OnOpen, when set, records that the session was opened with this harness.
+	// started says that this launch is what starts the harness, rather than
+	// going to one that is already running. It is called through Opened.
+	OnOpen func(started bool)
+}
+
+// Opened records that the session was opened, once, from where the harness
+// starts or is found running. Run does it for a harness started in place, and
+// a launcher that starts one elsewhere, or finds it there, does it itself. A
+// launcher that has vmono start the harness again, as herdr does, leaves it to
+// that second run.
+func (l *Launch) Opened(started bool) {
+	if l.OnOpen != nil {
+		l.OnOpen(started)
+	}
 }
 
 // ExitError carries a child harness's exit status so vmono can exit with
@@ -81,11 +101,11 @@ func Available(h config.Harness) bool {
 	return err == nil
 }
 
-// Prepare performs launch steps 1 to 4: resolve the harness, quick-sync the
-// session's generated files (never touching git), append a launch record to
-// the index, and build the working directory, the session root, and the
-// environment.
-func Prepare(c *core.Core, s *core.Session, harnessFlag string, extraArgs []string) (*Launch, error) {
+// Prepare performs launch steps 1 to 3: resolve the harness, quick-sync the
+// session's generated files (never touching git), and build the invocation,
+// with the session root as its working directory, and its environment. The
+// launch record is appended to the index when the launch is Opened.
+func Prepare(c *core.Core, s *core.Session, harnessFlag string, start Start, extraArgs []string) (*Launch, error) {
 	name, h, err := Resolve(c.Cfg, s.Pkg.M, harnessFlag)
 	if err != nil {
 		return nil, err
@@ -97,35 +117,51 @@ func Prepare(c *core.Core, s *core.Session, harnessFlag string, extraArgs []stri
 	if _, err := c.Render(s); err != nil {
 		return nil, fmt.Errorf("refresh generated files: %w", err)
 	}
-	c.Idx.RecordLaunch(s.Pkg.Name, s.Name, name, time.Now())
-	_ = c.Idx.Save()
-
-	args := append(append([]string(nil), h.Args...), extraArgs...)
+	chosen, newID, err := startArgs(name, h, start, extraArgs)
+	if err != nil {
+		return nil, err
+	}
+	args := append(append(append([]string(nil), h.Args...), chosen...), extraArgs...)
 	return &Launch{
 		Name:      name,
 		Harness:   h,
 		Dir:       s.Dir,
 		Path:      path,
 		Args:      args,
+		Start:     start,
+		Extra:     extraArgs,
 		Env:       buildEnv(os.Environ(), envOverrides(core.SessionEnv(s), name, h)),
 		Package:   s.Pkg.Name,
 		Session:   s.Name,
 		Overrides: envOverrides(core.SessionEnv(s), name, h),
+		OnOpen: func(started bool) {
+			c.Idx.RecordLaunch(s.Pkg.Name, s.Name, name, time.Now())
+			_ = c.Idx.Save()
+			// The log is a convenience, so a failure to write it never stops a
+			// launch.
+			switch {
+			case !started:
+			case newID != "":
+				_ = c.RecordConversation(s, manifest.Conversation{Harness: name, Adapter: h.Adapter, ID: newID, Source: manifest.SourceLaunch})
+			case start.Mode == ModeResume:
+				_ = c.TouchConversation(s, name, start.ID, "")
+			}
+		},
 	}, nil
 }
 
 // PrepareShell builds an invocation of the user's shell at a session root. The
 // session's generated files are refreshed as for Prepare, and the shell gets
 // the VMONO_* variables that identify the session but no harness's env.
-// VMONO_AUTHOR is blanked, since whoever types in the shell is not the agent
-// that may have asked for it. Nothing is recorded in the index, whose records
+// VMONO_AUTHOR and VMONO_HARNESS are blanked, since whoever types in the shell
+// is not the agent that may have asked for it. Nothing is recorded in the index, whose records
 // say which harness a session was last opened with.
 func PrepareShell(c *core.Core, s *core.Session) (*Launch, error) {
 	if _, err := c.Render(s); err != nil {
 		return nil, fmt.Errorf("refresh generated files: %w", err)
 	}
 	overrides := maps.Clone(core.SessionEnv(s))
-	overrides["VMONO_AUTHOR"] = ""
+	overrides["VMONO_AUTHOR"], overrides["VMONO_HARNESS"] = "", ""
 	return &Launch{
 		Name:      "shell",
 		Shell:     true,
@@ -174,11 +210,13 @@ func lookup(name string, h config.Harness) (string, error) {
 }
 
 // envOverrides returns the variables vmono sets for a harness: identity, which
-// says what it is working in, the author stamped on notes it writes, then the harness's own
+// says what it is working in, the harness's name, for the hooks that report its
+// conversations, the author stamped on notes it writes, then the harness's own
 // env from config, which wins over vmono's on a clash.
 func envOverrides(identity map[string]string, name string, h config.Harness) map[string]string {
 	overrides := maps.Clone(identity)
 	overrides["VMONO_AUTHOR"] = "agent:" + name
+	overrides["VMONO_HARNESS"] = name
 	for k, v := range h.Env {
 		overrides[k] = v
 	}
@@ -206,6 +244,7 @@ func buildEnv(base []string, overrides map[string]string) []string {
 // harness runs as a child with inherited stdio and its exit status is
 // returned as an *ExitError when non-zero.
 func Run(l *Launch, replace bool) error {
+	l.Opened(true)
 	if replace {
 		if err := execReplace(l); !errors.Is(err, errReplaceUnsupported) {
 			return err

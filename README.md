@@ -56,6 +56,7 @@ vmono new project --active member-a,member-b --ref member-c \
     --purpose-file purpose.md --session token-refresh
 vmono open project/token-refresh   # launches your default harness at the session root
 vmono open project/token-refresh --shell   # or just your shell there
+vmono open project/token-refresh --continue   # later: pick the conversation back up
 
 vmono session new project spike    # more work on the same repos: a new session
 ```
@@ -68,6 +69,7 @@ Add `eval "$(vmono shell-init zsh)"` (or `bash`, `fish`, `pwsh`) to your shell r
 
 - **Package**: the members (source repos), a purpose, context, notes and a role per member. Defined once, shared by every session.
 - **Session**: one piece of work: a worktree of every member, the active ones all on one branch, which you push. A harness opens it.
+- **Conversation**: one chat with the harness. A session can have several, and [any can be resumed](docs/sessions.md#conversations).
 - **Active members** are checked out on a branch and can be edited; **reference members** are detached at a fixed ref under `_ref/` and are read-only.
 
 See [Concepts](docs/concepts.md) for the full vocabulary and what a package looks like on disk.

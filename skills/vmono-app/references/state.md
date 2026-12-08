@@ -10,6 +10,7 @@ All of these only read. Check each command's help, and prefer its JSON output.
 | Which repositories does vmono know? | `vmono repos` |
 | What is a package for, and what is in it? | `vmono show` |
 | What work is there on a package? | `vmono session ls` |
+| Which harness conversations has a session had? | `vmono conversations` |
 | Where does one session stand, member by member? | `vmono status` |
 | Where is it on disk? | `vmono path` |
 | What would pushing it publish? | `vmono session review` |

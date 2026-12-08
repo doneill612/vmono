@@ -60,6 +60,8 @@ type InspectResult struct {
 	// LaunchEnv is the environment vmono sets when launching a harness.
 	LaunchEnv map[string]string `json:"launch_env"`
 	Members   []InspectMember   `json:"members"`
+	// Conversations are the harness conversations of the session.
+	Conversations ConversationSummary `json:"conversations"`
 }
 
 // Inspect resolves every path, each member's git common dir and branch, and
@@ -71,7 +73,7 @@ func (c *Core) Inspect(s *Session) (InspectResult, error) {
 		Package: p.Name, Session: s.Name, Path: s.Dir, PackagePath: p.Dir,
 		ManifestPath: manifest.Path(p.Dir), SessionPath: manifest.SessionPath(s.Dir),
 		ShellGitDir: filepath.Join(s.Dir, ".git"), Branch: s.S.Branch,
-		Members: []InspectMember{},
+		Members: []InspectMember{}, Conversations: c.summarize(s),
 	}
 	env := map[string]string{"VMONO_PACKAGE": p.Name, "VMONO_SESSION": s.Name, "VMONO_ROOT": s.Dir}
 	if name, h, err := c.Cfg.ResolveHarness("", p.M.Harness); err == nil {
@@ -81,6 +83,7 @@ func (c *Core) Inspect(s *Session) (InspectResult, error) {
 		}
 		out.Harness = ih
 		env["VMONO_AUTHOR"] = "agent:" + name
+		env["VMONO_HARNESS"] = name
 	}
 	out.LaunchEnv = env
 

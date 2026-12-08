@@ -72,6 +72,15 @@ type Launcher interface {
 	Launch(l *harness.Launch, opts Opts) (Result, error)
 }
 
+// stillRunning says why a launch that asked for a particular conversation did
+// not get it: a session has one harness at a time, so that two agents never
+// work in the same worktrees at once.
+const stillRunning = "a harness is already running in this session, so no conversation was continued or resumed; exit it first"
+
+// refused reports whether a launch that only found a harness running asked for
+// something of the one it would have started.
+func refused(l *harness.Launch) bool { return !l.Shell && l.Start.Mode != harness.ModeNew }
+
 // lookPath finds an executable on PATH. It is a variable so tests can
 // pretend tmux is or is not installed.
 var lookPath = exec.LookPath
@@ -127,7 +136,7 @@ func SelfLaunch(name, dir, pkg, place string, argv []string) (*harness.Launch, e
 	}
 	// Anything that identifies the session vmono is asked from is blanked.
 	overrides := map[string]string{"VMONO_LAUNCHER": config.LauncherDirect}
-	for _, key := range []string{"VMONO_PACKAGE", "VMONO_SESSION", "VMONO_ROOT", "VMONO_BRANCH", "VMONO_AUTHOR"} {
+	for _, key := range []string{"VMONO_PACKAGE", "VMONO_SESSION", "VMONO_ROOT", "VMONO_BRANCH", "VMONO_AUTHOR", "VMONO_HARNESS"} {
 		overrides[key] = ""
 	}
 	for _, kv := range settingsEnv() {

@@ -33,6 +33,11 @@ type Options struct {
 	// session push` and `vmono edit`. It is the inverse of the config's
 	// opencode_ask_push_edit, so that unset Options still ask.
 	OpenCodeSkipPushEditAsk bool
+	// CodexHooks and PiExtension say that a configured harness runs Codex or
+	// Pi, which share the agent-skills adapter but report their conversations
+	// in their own ways.
+	CodexHooks  bool
+	PiExtension bool
 }
 
 // has reports whether an adapter is enabled.
@@ -230,6 +235,9 @@ func Render(sessionDir string, m *manifest.Manifest, s *manifest.Session, opts O
 		if err := writeIntegration(w, AdapterAgentSkills, agentSkillsDir); err != nil {
 			return w.changed, fmt.Errorf("agent-skills adapter: %w", err)
 		}
+	}
+	if err := writeConversationHooks(w, opts); err != nil {
+		return w.changed, fmt.Errorf("conversation hooks: %w", err)
 	}
 	return w.changed, nil
 }

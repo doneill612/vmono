@@ -27,6 +27,7 @@ type membersMsg struct {
 var memberActions = []action{
 	{id: "launch", label: "Launch", key: "o"},
 	{id: "launch-with", label: "Launch with…", key: "l"},
+	{id: "resume", label: "Resume…", key: "r"},
 	{id: "describe", label: "Describe", key: "d"},
 	{id: "copy", label: "Copy path", key: "y"},
 	{id: "edit", label: "Edit package", key: "e"},
@@ -324,6 +325,12 @@ func (m *membersModel) act(id, member string) (screen, tea.Cmd) {
 		return m, func() tea.Msg { return launchMsg{LaunchRequest{Package: m.name, Session: m.session}} }
 	case "launch-with":
 		return m, push(m, newLaunchPicker(m.e, m.name, m.session, "Launch with"))
+	case "resume":
+		p, err := newConversationPicker(m.e, m.name, m.session)
+		if err != nil {
+			return m, flashErr(err.Error())
+		}
+		return m, push(m, p)
 	case "sync":
 		return m, push(m, newProgress(m.e, syncSessionOp(m.e.core, m.name, m.session)))
 	case "fetch":

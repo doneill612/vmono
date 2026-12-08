@@ -19,6 +19,8 @@ It loads in every OpenCode project and does nothing outside a vmono session. Ses
 
 The plugin takes no part in the model's requests. It adds nothing to the system prompt or the conversation and defines no tools, so it has no effect on the provider's prompt caching. The agent learns how the session stands as it does without the plugin: the [skill](skills.md) has it run `vmono status --json` and `vmono show --json`, which the session's `opencode.json` allows without asking, and what they print joins the conversation like any command's output.
 
+Recording [conversations](sessions.md#conversations) does not need this plugin: each session carries its own, in `.opencode/plugins/vmono-conversations/`.
+
 ## The footer
 
 Beside the prompt, one line names the session and the two most pressing things about it, in this order:

@@ -7,7 +7,7 @@ For Claude Code, vmono writes a plugin into every session at `.claude/skills/vmo
 | Part | Does |
 | --- | --- |
 | `SKILL.md` (`/vmono`) | The skill every harness gets: how to recognize a session, read the package, and write back to it |
-| SessionStart hook | Runs `vmono hook session-start` when a conversation starts, resumes, is cleared, forked or compacted, and adds the session's live state to the context: each member's branch, uncommitted files, and how far it is from pushed and merged |
+| SessionStart hook | Runs `vmono hook session-start` when a conversation starts, resumes, is cleared, forked or compacted, records the [conversation](sessions.md#conversations) so you can resume it, and adds the session's live state to the context: each member's branch, uncommitted files, and how far it is from pushed and merged |
 | `/vmono:status` | Summarizes that state on request, including anything merged or that would block a push |
 | `/vmono:note [text]` | Records a package note from your text; with none, proposes one from the conversation and asks first |
 | `/vmono:push` | Pushes the session: commit in every member, preview with `vmono session review`, which needs no permission, say what will be pushed, and run `vmono session push`, which follows your permission mode |
@@ -22,6 +22,6 @@ The plugin is only in sessions. For an agent working outside one, install the [`
 
 ## Other harnesses
 
-Sessions give the other harnesses no plugin, only the same `SKILL.md` on its own, with the guidance behind the three commands (checking status, proposing a note before writing it, pushing) in it: OpenCode under `.opencode/skills/vmono/`, and Codex and Pi under `.agents/skills/vmono/`, which both scan from the session root. None of them gets the live state at the start of a conversation; the skill tells the agent to run `vmono show --json` and `vmono status --json` instead. OpenCode 2 has an [optional plugin](opencode-plugin.md) of its own, installed once, which adds to its terminal UI and not to the agent's context.
+Sessions give the other harnesses no plugin, only the same `SKILL.md` on its own, with the guidance behind the three commands (checking status, proposing a note before writing it, pushing) in it: OpenCode under `.opencode/skills/vmono/`, and Codex and Pi under `.agents/skills/vmono/`, which both scan from the session root. Each also gets a small hook that records its [conversations](sessions.md#conversations): `.codex/hooks.json`, `.pi/extensions/` and, for OpenCode 2, `.opencode/plugins/`. Only Codex's adds the live state at the start of a conversation; with the others the skill tells the agent to run `vmono show --json` and `vmono status --json` instead. OpenCode 2 has an [optional plugin](opencode-plugin.md) of its own, installed once, which adds to its terminal UI and not to the agent's context.
 
 Which of these a harness gets is set by its `adapter`; see [Configuration](configuration.md#harnesses).

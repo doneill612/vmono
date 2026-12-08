@@ -29,6 +29,7 @@ type sessionsMsg struct {
 var sessionActions = []action{
 	{id: "launch", label: "Launch", key: "o"},
 	{id: "launch-with", label: "Launch with…", key: "l"},
+	{id: "resume", label: "Resume…", key: "r"},
 	{id: "shell", label: "Open shell", key: "t"},
 	{id: "members", label: "Members", key: "m"},
 	{id: "describe", label: "Describe", key: "d"},
@@ -111,7 +112,7 @@ func (m *sessionsModel) Crumb() string { return m.name }
 // Hints implements screen.
 func (m *sessionsModel) Hints() []hint {
 	return []hint{
-		{"enter", "Actions"}, {"o", "Launch"}, {"l", "Launch with…"}, {"n", "New session"}, {"m", "Members"},
+		{"enter", "Actions"}, {"o", "Launch"}, {"l", "Launch with…"}, {"r", "Resume…"}, {"n", "New session"}, {"m", "Members"},
 		{"d", "Describe"}, {"y", "Copy path"}, {"e", "Edit package"}, {"s", "Sync"},
 		{"f", "Fetch"}, {"u", "Update"}, {"P", "Push"}, {"ctrl+d", "Delete"},
 		{"esc", "Back"},
@@ -162,7 +163,7 @@ func (m *sessionsModel) loadPreview(id string) tea.Cmd {
 		if err != nil {
 			return nil, err
 		}
-		return buildSessionPreview(sum, c.Status(s)), nil
+		return buildSessionPreview(sum, c.Status(s), c.Conversations(s)), nil
 	})
 }
 
@@ -377,6 +378,12 @@ func (m *sessionsModel) act(id string, sel core.SessionSummary) (screen, tea.Cmd
 		return m, m.fetch()
 	case "launch-with":
 		return m, push(m, newLaunchPicker(m.e, m.name, sel.Name, "Launch with"))
+	case "resume":
+		p, err := newConversationPicker(m.e, m.name, sel.Name)
+		if err != nil {
+			return m, flashErr(err.Error())
+		}
+		return m, push(m, p)
 	case "members":
 		return m, push(m, newMembers(m.e, m.name, sel.Name))
 	case "describe":

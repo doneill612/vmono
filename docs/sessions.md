@@ -6,6 +6,7 @@ A session is one piece of work on a [package](concepts.md). Every active member 
 
 - [Starting a session](#starting-a-session)
 - [What a new branch starts from](#what-a-new-branch-starts-from)
+- [Conversations](#conversations)
 - [Pushing](#pushing)
 - [Updating](#updating)
 - [After your pull request merges](#after-your-pull-request-merges)
@@ -58,6 +59,37 @@ Two things leave a new branch further back than the table says, each with a warn
 
 - A source that cannot be fetched, for lack of a network or credentials, is used as of its last fetch.
 - A source with no `origin/HEAD` gives the default base as whatever the source repo has checked out.
+
+## Conversations
+
+A harness keeps its own history of chats, which it calls sessions. vmono calls them **conversations**, to tell them from its own sessions. One session can have several: you clear the agent's context part way through a task, or come back to it the next day.
+
+`vmono open` starts a new conversation. To go back to an earlier one:
+
+```sh
+vmono conversations project/token-refresh            # what there is to resume
+vmono open project/token-refresh --resume 1f0c9a2b   # by id, or the start of one
+vmono open project/token-refresh --continue          # the harness's latest here
+vmono open project/token-refresh --pick              # the harness's own list
+```
+
+In the [TUI](tui.md), `r` on a session offers the same. A conversation vmono knows is resumed with the harness that holds it.
+
+A session has one harness at a time. Under [tmux or herdr](integrations.md), asking to continue or resume while one is running takes you to it and says nothing else was opened; exit it first. With the direct launcher vmono cannot see other terminals, so avoid running two agents in the same worktrees.
+
+### What vmono hears of
+
+vmono never reads a harness's own storage. It records a conversation when it gives the harness an id at launch, or when a hook in the session reports one, in `.vmono/conversations.json`. That file is local and not committed.
+
+| Harness | Listed | Needs | `--continue` | `--pick` |
+| --- | --- | --- | --- | --- |
+| Claude Code | yes | the session folder trusted, as for the [plugin](claude-code-plugin.md) | yes | yes |
+| OpenCode 2 | those started from now on | nothing | yes | no |
+| Codex | once the hook is approved | the project trusted, then vmono's hook approved with `/hooks` | yes | yes |
+| Pi | yes | the project trusted | yes | yes |
+| OpenCode 1, other harnesses | no | | where [configured](configuration.md#harnesses) | where configured |
+
+A conversation in which nothing was said is left out once the harness has said where it keeps it, and so is one the harness has since deleted. A harness files a conversation under the directory it started in, so one you start yourself inside a member's directory may not resume from the session.
 
 ## Pushing
 

@@ -74,7 +74,7 @@ func (f *fakeHerdr) ran(prefix string) bool {
 // herdrLaunch is a launch of pay/work at dir.
 func herdrLaunch(dir string) *harness.Launch {
 	return &harness.Launch{Name: "claude", Dir: dir, Path: "/bin/claude", Package: "pay", Session: "work",
-		Harness: config.Harness{Args: []string{"--own"}}, Args: []string{"--own", "it's"}}
+		Harness: config.Harness{Args: []string{"--own"}}, Args: []string{"--own", "it's"}, Extra: []string{"it's"}}
 }
 
 // wandered is a snapshot whose workspace w1 is the session's, and whose shells
@@ -138,8 +138,17 @@ func TestHerdrReusesTheWorkspace(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := &fakeHerdr{snap: tc.snap, busy: tc.busy}
 			f.install(t)
-			if _, err := (Herdr{}).Launch(herdrLaunch(dir), Opts{}); err != nil {
+			l, calls := recorded(herdrLaunch(dir))
+			if _, err := (Herdr{}).Launch(l, Opts{}); err != nil {
 				t.Fatal(err)
+			}
+			// What gets typed records the launch when it runs.
+			var want []bool
+			if !tc.runs {
+				want = []bool{false}
+			}
+			if !slices.Equal(*calls, want) {
+				t.Errorf("recorded %v, want %v", *calls, want)
 			}
 			if f.ran("workspace create") != tc.create || f.ran("pane run") != tc.runs || !f.ran("workspace focus") {
 				t.Errorf("calls =\n%s", strings.Join(f.calls, "\n"))
@@ -305,6 +314,36 @@ func TestHerdrTypesASelfLaunch(t *testing.T) {
 		t.Fatal(err)
 	}
 	if want := "pane run w9:p1 env VMONO_LAUNCHER=direct VMONO_CONFIG_DIR=/cfg /bin/vmono package init pay"; !slices.Contains(f.calls, want) {
+		t.Errorf("calls =\n%s", strings.Join(f.calls, "\n"))
+	}
+}
+
+// TestHerdrTypesTheConversation checks that the command typed into the pane
+// asks for the same conversation, and that none is typed beside a running
+// agent.
+func TestHerdrTypesTheConversation(t *testing.T) {
+	dir := t.TempDir()
+	l := herdrLaunch(dir)
+	l.Start = harness.Start{Mode: harness.ModeResume, ID: "abc"}
+
+	f := &fakeHerdr{}
+	f.install(t)
+	if _, err := (Herdr{}).Launch(l, Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	want := `pane run w9:p1 env VMONO_LAUNCHER=direct /bin/vmono open pay/work --harness claude --resume abc -- 'it'\''s'`
+	if !slices.Contains(f.calls, want) {
+		t.Errorf("calls =\n%s", strings.Join(f.calls, "\n"))
+	}
+
+	agent := tagged(dir)
+	agent.Agents = []herdr.Pane{{ID: "w1:p1", WorkspaceID: "w1"}}
+	f = &fakeHerdr{snap: agent}
+	f.install(t)
+	if _, err := (Herdr{}).Launch(l, Opts{}); err != nil {
+		t.Fatal(err)
+	}
+	if f.ran("pane run") || !f.ran("workspace focus") {
 		t.Errorf("calls =\n%s", strings.Join(f.calls, "\n"))
 	}
 }

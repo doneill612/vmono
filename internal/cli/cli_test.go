@@ -1233,3 +1233,192 @@ func TestUninstallKeepsALauncherAnotherIntegrationUses(t *testing.T) {
 		t.Error("--key is only for herdr")
 	}
 }
+
+// TestOpenConversation checks the flags that choose a conversation: a recorded
+// one goes back to its own harness, found by the start of its id.
+func TestOpenConversation(t *testing.T) {
+	env := testutil.NewEnv(t)
+	a := env.NewSource(t, "alpha")
+	if _, stderr, err := run(t, "new", "demo", "--active", a, "--session", "work"); err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	var got *harness.Launch
+	orig := launchHarness
+	launchHarness = func(l *harness.Launch, _ bool) error { got = l; return nil }
+	t.Cleanup(func() { launchHarness = orig })
+	testutil.WriteFile(t, filepath.Join(env.Root, "cfg", "config.toml"), `default_harness = "fake"
+[harness.fake]
+command = "sh"
+continue_args = ["--cont"]
+resume_args = ["--res", "{id}"]
+[harness.other]
+command = "sh"
+resume_args = ["--other", "{id}"]
+`)
+	dir := filepath.Join(env.Root, "pkgs", "demo", "work")
+	if err := manifest.RecordConversation(dir, manifest.Conversation{Harness: "other", ID: "abcdef"}); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, c := range []struct {
+		args []string
+		name string
+		want []string
+	}{
+		{[]string{"--continue"}, "fake", []string{"--cont"}},
+		{[]string{"--resume", "abc"}, "other", []string{"--other", "abcdef"}},
+		{[]string{"--resume", "unknown"}, "fake", []string{"--res", "unknown"}},
+	} {
+		got = nil
+		if _, stderr, err := run(t, append([]string{"open", "demo"}, c.args...)...); err != nil {
+			t.Fatalf("%v: %v\n%s", c.args, err, stderr)
+		}
+		if got == nil || got.Name != c.name || !slices.Equal(got.Args, c.want) {
+			t.Errorf("%v: launch = %+v", c.args, got)
+		}
+	}
+
+	for _, args := range [][]string{
+		{"--resume", "abc", "--harness", "fake"},
+		{"--resume", ""},
+		{"--pick"},
+		{"--continue", "--pick"},
+		{"--continue", "--shell"},
+	} {
+		got = nil
+		if _, _, err := run(t, append([]string{"open", "demo"}, args...)...); err == nil || got != nil {
+			t.Errorf("%v: err = %v, launch %+v", args, err, got)
+		}
+	}
+}
+
+// runIn is run with in as standard input.
+func runIn(t *testing.T, in string, args ...string) (string, error) {
+	t.Helper()
+	root := NewRoot(nil)
+	var out bytes.Buffer
+	root.SetIn(strings.NewReader(in))
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetArgs(args)
+	err := root.Execute()
+	return out.String(), err
+}
+
+// TestHookRecordsConversations checks what each kind of hook records, and under
+// which harness.
+func TestHookRecordsConversations(t *testing.T) {
+	env := testutil.NewEnv(t)
+	a := env.NewSource(t, "alpha")
+	out, stderr, err := run(t, "new", "work", "--active", a, "--session", "s1")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	dir := strings.TrimSpace(out)
+	t.Chdir(dir)
+	hook := func(in string, args ...string) string {
+		t.Helper()
+		out, err := runIn(t, in, append([]string{"hook"}, args...)...)
+		if err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		return out
+	}
+
+	got := hook(`{"session_id":"claude-1","source":"startup","hook_event_name":"SessionStart"}`, "session-start")
+	if !strings.Contains(got, "work/s1") || !strings.Contains(got, "/vmono:push") {
+		t.Errorf("claude output:\n%s", got)
+	}
+	got = hook(`{"session_id":"codex-1","source":"clear","transcript_path":null}`, "session-start", "--tool", "codex")
+	if !strings.Contains(got, "work/s1") || strings.Contains(got, "/vmono:") {
+		t.Errorf("codex output:\n%s", got)
+	}
+	if got := hook(`{"session_id":"ses_1","source":"new","title":"one"}`, "conversation", "--tool", "opencode"); got != "" {
+		t.Errorf("conversation printed %q", got)
+	}
+	hook(`{"session_id":"ses_child","source":"touch","title":"child"}`, "conversation", "--tool", "opencode")
+	hook(`{"session_id":"ses_1","source":"touch","title":"renamed"}`, "conversation", "--tool", "opencode")
+	hook(`{"session_id":"pi-1","source":"new"}`, "conversation", "--tool", "pi")
+
+	// Nothing is recorded from input that says nothing usable.
+	for _, in := range []string{"", "not json", `{}`, `{"session_id":"--help"}`} {
+		hook(in, "conversation", "--tool", "pi")
+	}
+	hook(`{"session_id":"x"}`, "conversation", "--tool", "emacs")
+
+	have := map[string]manifest.Conversation{}
+	for _, c := range manifest.LoadConversations(dir) {
+		have[c.ID] = c
+	}
+	for id, want := range map[string]string{"claude-1": "claude startup ", "codex-1": "codex clear ", "ses_1": "opencode new renamed", "pi-1": "pi new "} {
+		c := have[id]
+		if got := c.Harness + " " + c.Source + " " + c.Title; got != want {
+			t.Errorf("%s = %q, want %q", id, got, want)
+		}
+	}
+	if len(have) != 4 {
+		t.Errorf("recorded %d conversations: %+v", len(have), have)
+	}
+
+	// The harness vmono launched is preferred when several run one program.
+	testutil.WriteFile(t, filepath.Join(env.Root, "cfg", "config.toml"),
+		"[harness.claude]\ncommand = \"claude\"\n[harness.work]\ncommand = \"cw\"\nadapter = \"claude-code\"\n")
+	t.Setenv("VMONO_HARNESS", "work")
+	hook(`{"session_id":"claude-2"}`, "session-start")
+	for _, c := range manifest.LoadConversations(dir) {
+		if c.ID == "claude-2" && c.Harness != "work" {
+			t.Errorf("claude-2 recorded under %q", c.Harness)
+		}
+	}
+
+	// Outside a session nothing is written or printed.
+	t.Chdir(env.Root)
+	if got := hook(`{"session_id":"claude-3"}`, "session-start"); got != "" {
+		t.Errorf("outside a session: %q", got)
+	}
+}
+
+func TestConversationsCommand(t *testing.T) {
+	env := testutil.NewEnv(t)
+	a := env.NewSource(t, "alpha")
+	out, stderr, err := run(t, "new", "work", "--active", a, "--session", "s1")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	dir := strings.TrimSpace(out)
+
+	if out, _, err = run(t, "conversations", "work/s1"); err != nil || !strings.Contains(out, "no conversations yet") {
+		t.Fatalf("empty: %q, %v", out, err)
+	}
+	for _, id := range []string{"0123456789-first", "0123456789-second"} {
+		if err := manifest.RecordConversation(dir, manifest.Conversation{Harness: "claude", ID: id, Title: "T " + id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, _, err = run(t, "conversations", "work/s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Short ids are long enough to tell the conversations apart.
+	for _, want := range []string{"0123456789-f ", "0123456789-s ", "claude", "T 0123456789-first"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q:\n%s", want, out)
+		}
+	}
+
+	var list core.ConversationList
+	out, _, err = run(t, "conversations", "work/s1", "--json")
+	if err != nil || json.Unmarshal([]byte(out), &list) != nil || len(list.Conversations) != 2 || list.Session != "s1" {
+		t.Errorf("json: %v\n%s", err, out)
+	}
+	var status core.SessionStatus
+	out, _, err = run(t, "status", "work/s1", "--json")
+	if err != nil || json.Unmarshal([]byte(out), &status) != nil || status.Conversations.Count != 2 || status.Conversations.Latest == nil {
+		t.Errorf("status: %v\n%s", err, out)
+	}
+
+	testutil.WriteFile(t, filepath.Join(env.Root, "cfg", "config.toml"), "default_harness = \"fake\"\n[harness.fake]\ncommand = \"sh\"\n")
+	if out, _, err = run(t, "conversations", "work/s1"); err != nil || !strings.Contains(out, "fake conversations are not tracked") {
+		t.Errorf("untracked: %q, %v", out, err)
+	}
+}

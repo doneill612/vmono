@@ -99,6 +99,8 @@ terminal. Never run it yourself.
 // merged. The Claude Code plugin's status command quotes it.
 const statusSection = `## Check where the session stands
 
+` + "`vmono conversations`" + ` lists the earlier harness conversations of this session.
+
 ` + "`vmono status --json`" + ` reports, for each member, its branch, any uncommitted or
 untracked files, how many commits it has of its own (` + "`own_commits`" + `) on top of
 ` + "`built_on`" + `, and how far it is from published in ` + "`publish`" + `:

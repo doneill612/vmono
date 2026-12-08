@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -25,7 +26,8 @@ import (
 //  2. starts the harness in a pane of it whose shell is at its prompt, unless
 //     an agent is already in the workspace or every pane is busy, so there is
 //     never a second harness;
-//  3. focuses the workspace, on the tab where the harness is.
+//  3. focuses the workspace, on the tab where the harness is, saying so when
+//     the launch asked for a conversation that was therefore not opened.
 //
 // Launching a shell takes the first pane of a new workspace, or else adds a tab,
 // and focuses that. A new workspace's shell is a free pane to a later harness
@@ -94,6 +96,18 @@ func (h Herdr) Launch(l *harness.Launch, _ Opts) (Result, error) {
 		if err := herdr.RunIn(pane, line); err != nil {
 			return HandedOff, err
 		}
+	} else if !l.Shell {
+		l.Opened(false)
+		if refused(l) {
+			reason := stillRunning
+			if !hasAgent(snap, id) {
+				reason = "every pane of the herdr workspace is busy, so nothing was started"
+			}
+			fmt.Fprintln(os.Stderr, "vmono: "+reason)
+			if herdr.Inside() {
+				_ = herdr.Notify(tag, reason)
+			}
+		}
 	}
 	if h.NoFocus || byAgent() {
 		fmt.Fprintf(os.Stderr, "vmono: %s in herdr workspace %q; show it with: herdr workspace focus %s\n", notice(l), tag, id)
@@ -160,6 +174,11 @@ func within(path, dir string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
+// hasAgent reports whether herdr sees an agent in a workspace.
+func hasAgent(snap herdr.Snapshot, id string) bool {
+	return slices.ContainsFunc(snap.Agents, func(a herdr.Pane) bool { return a.WorkspaceID == id })
+}
+
 // freePane returns a pane of the workspace to start a harness in, and that
 // pane's tab. The pane is "" when an agent is already there, in which case the
 // tab is the agent's, or when no shell is at its prompt.
@@ -199,8 +218,9 @@ func openLine(l *harness.Launch, tag string) (string, error) {
 		return shellLine(append(argv, l.Self...)), nil
 	}
 	argv = append(argv, "open", tag, "--harness", l.Name)
-	if extra := l.Args[min(len(l.Harness.Args), len(l.Args)):]; len(extra) > 0 {
-		argv = append(append(argv, "--"), extra...)
+	argv = append(argv, l.Start.Flags()...)
+	if len(l.Extra) > 0 {
+		argv = append(append(argv, "--"), l.Extra...)
 	}
 	return shellLine(argv), nil
 }
@@ -212,7 +232,7 @@ func settingsEnv() []string {
 	for _, kv := range os.Environ() {
 		key, val, _ := strings.Cut(kv, "=")
 		switch key {
-		case "VMONO_PACKAGE", "VMONO_SESSION", "VMONO_ROOT", "VMONO_BRANCH", "VMONO_AUTHOR", "VMONO_LAUNCHER":
+		case "VMONO_PACKAGE", "VMONO_SESSION", "VMONO_ROOT", "VMONO_BRANCH", "VMONO_AUTHOR", "VMONO_HARNESS", "VMONO_LAUNCHER":
 			continue
 		}
 		if strings.HasPrefix(key, "VMONO_") && val != "" {

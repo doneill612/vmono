@@ -541,9 +541,14 @@ func (c *Core) Render(s *Session) ([]string, error) {
 func (c *Core) renderOptions() render.Options {
 	opts := render.Options{Adapters: c.adapters(), OpenCodeSkipPushEditAsk: !c.Cfg.OpenCodeAskPushEdit}
 	for _, name := range c.Cfg.HarnessNames() {
-		if h := c.Cfg.Harness[name]; h.Adapter == render.AdapterOpenCode {
-			opts.OpenCodeV2 = render.OpenCodeV2(h.Command)
-			break
+		h := c.Cfg.Harness[name]
+		switch {
+		case h.Adapter == render.AdapterOpenCode:
+			opts.OpenCodeV2 = opts.OpenCodeV2 || openCodeV2(h.Command)
+		case h.Adapter == render.AdapterAgentSkills && h.Tool() == "codex":
+			opts.CodexHooks = true
+		case h.Adapter == render.AdapterAgentSkills && h.Tool() == "pi":
+			opts.PiExtension = true
 		}
 	}
 	return opts

@@ -67,22 +67,25 @@ func TestPrepareAndRunChild(t *testing.T) {
 	if err := os.Remove(filepath.Join(s.Dir, "AGENTS.md")); err != nil {
 		t.Fatal(err)
 	}
-	l, err := Prepare(c, s, "", nil)
+	l, err := Prepare(c, s, "", Start{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(s.Dir, "AGENTS.md")); err != nil {
 		t.Error("launch must quick-sync generated files")
 	}
-	if len(c.Idx.Launches) != 1 || c.Idx.Launches[0].Harness != "fake" || c.Idx.Launches[0].Session != "work" ||
-		c.Idx.Packages["pkg"].LastOpened.IsZero() || c.Idx.SessionOpened("pkg", "work").IsZero() {
-		t.Errorf("launch not recorded: %+v", c.Idx.Launches)
+	if len(c.Idx.Launches) != 0 {
+		t.Errorf("preparing a launch recorded it: %+v", c.Idx.Launches)
 	}
 
 	err = Run(l, false)
 	var he *ExitError
 	if !errors.As(err, &he) || he.Code != 7 {
 		t.Fatalf("want ExitError 7, got %v", err)
+	}
+	if len(c.Idx.Launches) != 1 || c.Idx.Launches[0].Harness != "fake" || c.Idx.Launches[0].Session != "work" ||
+		c.Idx.Packages["pkg"].LastOpened.IsZero() || c.Idx.SessionOpened("pkg", "work").IsZero() {
+		t.Errorf("launch not recorded: %+v", c.Idx.Launches)
 	}
 	data, _ := os.ReadFile(out)
 	parts := strings.Split(string(data), "|")
@@ -100,7 +103,7 @@ func TestPassThroughArgsAndMissingCommand(t *testing.T) {
 	c, s := fakeSetup(t, `printf '%s' "$1" > "$OUT_FILE"`)
 	out := filepath.Join(t.TempDir(), "o")
 	t.Setenv("OUT_FILE", out)
-	l, err := Prepare(c, s, "", []string{"--resume"})
+	l, err := Prepare(c, s, "", Start{}, []string{"--resume"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +118,7 @@ func TestPassThroughArgsAndMissingCommand(t *testing.T) {
 	if Available(c.Cfg.Harness["gone"]) {
 		t.Error("missing command reported available")
 	}
-	if _, err := Prepare(c, s, "gone", nil); err == nil {
+	if _, err := Prepare(c, s, "gone", Start{}, nil); err == nil {
 		t.Error("expected error for missing command")
 	}
 }

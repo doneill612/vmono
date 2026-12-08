@@ -6,6 +6,7 @@
 | --- | --- |
 | Package | A definition under the package root (default `~/.vmono`): the members, a purpose, context, notes and a role per member. It has its own small git repo, and holds no worktrees. |
 | Session | One piece of work on a package: a directory with its own git repo and a worktree of every member, the active ones all on one branch. It is what a harness opens. A package has any number of them side by side. |
+| Conversation | What a harness itself calls a session: one chat with the agent. A session can have several, and any can be [resumed](sessions.md#conversations). |
 | Member | A source repo included in a package. Every session has a worktree of every member. |
 | Active member | Checked out on the session's branch. The agent may edit it and commit to it, and you push it. |
 | Reference member | Checked out detached under `_ref/`, at the package's `ref` or what a session names with `--from MEMBER=REF`. Read-only context, and shown as `read-only` in the TUI. |
@@ -29,18 +30,20 @@ A package with two sessions looks like this:
 ├── .git/  .gitignore        the package's own repo: tracks only .vmono/
 ├── token-refresh/           a session: what the harness opens
 │   ├── .vmono/session.toml  name, package, branches
+│   ├── .vmono/conversations.json  local, not committed: what can be resumed
 │   ├── .git/                the session's own repo (one harness project per session)
 │   ├── AGENTS.md            generated block + your own notes
 │   ├── CLAUDE.md            generated: @AGENTS.md
 │   ├── .claude/             generated: settings.json, skills/vmono (the Claude Code plugin)
 │   ├── .agents/             generated: skills/vmono, for Codex and Pi
+│   ├── .codex/  .pi/        generated: hooks that record conversations
 │   ├── opencode.json        generated
 │   ├── member-a/            active member (worktree on token-refresh)
 │   └── _ref/member-c/       reference member (detached worktree)
 └── spike/                   another session, with its own branches and worktrees
 ```
 
-Everything except the manifest, the session file and your own text in `AGENTS.md` (outside the `<!-- vmono:begin -->` / `<!-- vmono:end -->` markers) is rebuilt from the manifest. Changing the package (a note, a new member, an edit) applies to every session. Task details that belong to one piece of work stay in the harness conversation, and the vmono skill tells the agent to write to the package only what every future session will need. Packages and sessions cannot be renamed: harness session history is keyed by path.
+Everything except the manifest, the session file and your own text in `AGENTS.md` (outside the `<!-- vmono:begin -->` / `<!-- vmono:end -->` markers) is rebuilt from the manifest. Changing the package (a note, a new member, an edit) applies to every session. Task details that belong to one piece of work stay in the harness conversation, and the vmono skill tells the agent to write to the package only what every future session will need. Packages and sessions cannot be renamed: harnesses file their conversation history by path.
 
 ## Branches
 

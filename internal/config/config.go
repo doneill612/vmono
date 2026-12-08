@@ -39,10 +39,41 @@ type Harness struct {
 	// a package. PromptArg in one stands for the first prompt. Empty means the
 	// harness starts with no prompt and the user pastes it.
 	InitArgs []string `toml:"init_args,omitempty"`
+	// NewArgs, ResumeArgs, ContinueArgs and PickArgs are passed after Args to
+	// choose the conversation the harness starts with: a new one under an id
+	// vmono assigns, the one with a given id, the latest one at the session
+	// root, or one picked in the harness's own list. ConversationArg in the
+	// first two stands for the id. An empty list means the harness cannot be
+	// told to do that; without NewArgs a new conversation is simply what it
+	// starts on its own.
+	NewArgs      []string `toml:"new_args,omitempty"`
+	ResumeArgs   []string `toml:"resume_args,omitempty"`
+	ContinueArgs []string `toml:"continue_args,omitempty"`
+	PickArgs     []string `toml:"pick_args,omitempty"`
+}
+
+// Tool is the name of the program the harness runs, without its directory or a
+// Windows extension, such as "codex". It identifies the harnesses vmono knows
+// something about whatever they are called in the config.
+func (h Harness) Tool() string {
+	name := h.Command
+	if i := strings.LastIndexAny(name, `/\`); i >= 0 {
+		name = name[i+1:]
+	}
+	for _, ext := range []string{".exe", ".cmd", ".bat"} {
+		if strings.HasSuffix(strings.ToLower(name), ext) {
+			return name[:len(name)-len(ext)]
+		}
+	}
+	return name
 }
 
 // PromptArg is replaced by the first prompt in a harness's InitArgs.
 const PromptArg = "{prompt}"
+
+// ConversationArg is replaced by a conversation's id in a harness's NewArgs
+// and ResumeArgs.
+const ConversationArg = "{id}"
 
 // Config is the global configuration read from config.toml.
 type Config struct {
@@ -193,15 +224,30 @@ func DefaultHarnesses() map[string]Harness {
 	return map[string]Harness{
 		// The mode is explicit because in plan mode, which a user may have as
 		// the default, Claude Code would not record anything.
+		// Claude Code is the one harness given an id for a new conversation.
+		// The others are heard from through their hooks: OpenCode 1 cannot
+		// create a conversation under an id, and Pi warns when asked to.
 		"claude": {Command: "claude", Adapter: "claude-code",
-			InitArgs: []string{"--permission-mode", "default", PromptArg}},
+			InitArgs:     []string{"--permission-mode", "default", PromptArg},
+			NewArgs:      []string{"--session-id", ConversationArg},
+			ResumeArgs:   []string{"--resume", ConversationArg},
+			ContinueArgs: []string{"--continue"},
+			PickArgs:     []string{"--resume"}},
 		"opencode": {Command: "opencode", Adapter: "opencode",
-			InitArgs: []string{"--prompt", PromptArg}},
+			InitArgs:     []string{"--prompt", PromptArg},
+			ResumeArgs:   []string{"--session", ConversationArg},
+			ContinueArgs: []string{"--continue"}},
 		"codex": {Command: "codex", Adapter: "agent-skills",
-			InitArgs: []string{"--sandbox", "read-only", "--ask-for-approval", "on-request", PromptArg}},
+			InitArgs:     []string{"--sandbox", "read-only", "--ask-for-approval", "on-request", PromptArg},
+			ResumeArgs:   []string{"resume", ConversationArg},
+			ContinueArgs: []string{"resume", "--last"},
+			PickArgs:     []string{"resume"}},
 		// Pi has no permission rules, and needs bash to record.
 		"pi": {Command: "pi", Adapter: "agent-skills",
-			InitArgs: []string{"--tools", "read,grep,find,ls,bash", PromptArg}},
+			InitArgs:     []string{"--tools", "read,grep,find,ls,bash", PromptArg},
+			ResumeArgs:   []string{"--session", ConversationArg},
+			ContinueArgs: []string{"--continue"},
+			PickArgs:     []string{"--resume"}},
 	}
 }
 
@@ -373,12 +419,12 @@ func overlay(dst *Config, src Config, present map[string]bool) {
 	}
 }
 
-// backfillHarnesses gives a built-in harness its default adapter and init
-// arguments when the config file lists it without them. A saved config carries the whole harness
-// table, so it would otherwise keep a harness written before one of these
-// existed from ever getting it. Only an
-// entry that still runs the built-in command is touched, so a harness the
-// user repointed at something else is left alone.
+// backfillHarnesses gives a built-in harness its default adapter, init
+// arguments and conversation arguments when the config file lists it without
+// them. A saved config carries the whole harness table, so it would otherwise
+// keep a harness written before one of these existed from ever getting it.
+// Only an entry that still runs the built-in command is touched, so a harness
+// the user repointed at something else is left alone.
 func backfillHarnesses(c *Config) {
 	for name, def := range DefaultHarnesses() {
 		h, ok := c.Harness[name]
@@ -388,8 +434,19 @@ func backfillHarnesses(c *Config) {
 		if h.Adapter == "" {
 			h.Adapter = def.Adapter
 		}
-		if len(h.InitArgs) == 0 {
-			h.InitArgs = def.InitArgs
+		for _, f := range []struct {
+			have *[]string
+			def  []string
+		}{
+			{&h.InitArgs, def.InitArgs},
+			{&h.NewArgs, def.NewArgs},
+			{&h.ResumeArgs, def.ResumeArgs},
+			{&h.ContinueArgs, def.ContinueArgs},
+			{&h.PickArgs, def.PickArgs},
+		} {
+			if len(*f.have) == 0 {
+				*f.have = f.def
+			}
 		}
 		c.Harness[name] = h
 	}
@@ -454,6 +511,14 @@ func (c Config) Validate() error {
 		}
 		if err := h.validate(); err != nil {
 			return fmt.Errorf("config: hook %s: %w", name, err)
+		}
+	}
+	for _, name := range c.HarnessNames() {
+		h := c.Harness[name]
+		for key, args := range map[string][]string{"new_args": h.NewArgs, "resume_args": h.ResumeArgs} {
+			if len(args) > 0 && !slices.ContainsFunc(args, func(a string) bool { return strings.Contains(a, ConversationArg) }) {
+				return fmt.Errorf("config: harness %s: %s must contain %s", name, key, ConversationArg)
+			}
 		}
 	}
 	if c.DefaultHarness != "" {

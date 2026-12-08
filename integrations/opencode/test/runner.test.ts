@@ -38,6 +38,7 @@ test("drops the variables vmono sets in a harness, and keeps the rest", async ()
     VMONO_ROOT: "/elsewhere",
     VMONO_BRANCH: "b",
     VMONO_AUTHOR: "agent:opencode",
+    VMONO_HARNESS: "opencode",
     VMONO_CONFIG_DIR: "/config",
   }
   const source = `process.stdout.write(Object.keys(process.env).filter((k) => k.startsWith("VMONO_")).sort().join())`

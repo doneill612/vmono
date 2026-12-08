@@ -147,7 +147,8 @@ type SessionStatus struct {
 	Path    string `json:"path"`
 	Branch  string `json:"branch"`
 	SessionProgress
-	Members []MemberStatus `json:"members"`
+	Members       []MemberStatus      `json:"members"`
+	Conversations ConversationSummary `json:"conversations"`
 }
 
 // Dirty reports whether any member has uncommitted or untracked files.
@@ -164,6 +165,7 @@ func (c *Core) Status(s *Session) SessionStatus {
 		out.Members = append(out.Members, memberStatus(s, mem))
 	}
 	out.SessionProgress = progressOf(out.Members)
+	out.Conversations = c.summarize(s)
 	return out
 }
 
