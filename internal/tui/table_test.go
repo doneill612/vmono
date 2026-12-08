@@ -3,8 +3,13 @@ package tui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/doneill612/vmono/internal/core"
+	"github.com/doneill612/vmono/internal/launcher"
+	"github.com/doneill612/vmono/internal/testutil"
 )
 
 // testRows builds n rows named r0..r(n-1) with a numeric second column.
@@ -102,5 +107,50 @@ func TestStaticTableFollowsLastRowWithoutSelectionBar(t *testing.T) {
 	v := tb.view(20, 3) // header + 2 rows
 	if !strings.Contains(v, "five") || strings.Contains(v, "one") {
 		t.Errorf("static table should scroll to the last row:\n%s", v)
+	}
+}
+
+// TestNarrowListsKeepWhenTheyWereOpened checks that a packages or sessions list
+// too narrow for all its columns, as beside the preview in a popup, leaves out
+// the less useful ones instead of cutting off those at the end.
+func TestNarrowListsKeepWhenTheyWereOpened(t *testing.T) {
+	app := newDriver(t, testutil.NewEnv(t), "").app
+	app.watchAgents(func() (launcher.Live, error) { return launcher.Live{}, nil })
+	e := app.env
+	opened := time.Now().Add(-3 * time.Hour).Format(time.RFC3339)
+
+	packages := newPackages(e).tb
+	packages.setRows([]row{packageRow(core.Summary{Name: "vmono-stack", Active: 2, Reference: 1, Members: 3, LastOpened: opened})})
+	sessions := newSessions(e, "vmono-stack").tb
+	sessions.setRows([]row{sessionRow(core.SessionSummary{Name: "benchmarking", Branch: "feat/benchmarking", LastOpened: opened})})
+
+	for _, c := range []struct {
+		name         string
+		tb           *table
+		width        int
+		shows, hides []string
+	}{
+		{"packages, wide", packages, 120, []string{"vmono-stack", "members", "sessions", "harness", "state", "3h ago", "agents"}, nil},
+		{"packages, narrow", packages, 80, []string{"vmono-stack", "members", "sessions", "state", "3h ago", "agents"}, []string{"harness"}},
+		{"packages, beside a preview", packages, 58, []string{"vmono-stack", "sessions", "state", "3h ago", "agents"}, []string{"harness", "members"}},
+		{"sessions, wide", sessions, 90, []string{"benchmarking", "feat/benchmarking", "3h ago", "agent"}, nil},
+		{"sessions, beside a preview", sessions, 50, []string{"benchmarking", "state", "3h ago", "agent"}, []string{"branch"}},
+	} {
+		v := c.tb.view(c.width, 5)
+		for _, s := range c.shows {
+			if !strings.Contains(v, s) {
+				t.Errorf("%s: missing %q:\n%s", c.name, s, v)
+			}
+		}
+		for _, s := range c.hides {
+			if strings.Contains(v, s) {
+				t.Errorf("%s: should leave out %q:\n%s", c.name, s, v)
+			}
+		}
+		for _, line := range strings.Split(v, "\n") {
+			if w := lipgloss.Width(line); w > c.width {
+				t.Errorf("%s: line is %d wide, not within %d:\n%s", c.name, w, c.width, v)
+			}
+		}
 	}
 }
