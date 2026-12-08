@@ -67,7 +67,7 @@ type sessionsModel struct {
 func newSessions(e *env, name string) *sessionsModel {
 	cols := []column{
 		{title: "session", max: 28},
-		{title: "branch", flex: true},
+		{title: "branch", flex: true, drop: 1, keep: 16},
 		{title: "state"},
 		{title: "opened"},
 	}

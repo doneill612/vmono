@@ -77,10 +77,10 @@ type packagesModel struct {
 // newPackages builds the unscoped packages view.
 func newPackages(e *env) *packagesModel {
 	cols := []column{
-		{title: "name", flex: true},
-		{title: "members"},
-		{title: "sessions"},
-		{title: "harness"},
+		{title: "name", flex: true, keep: 24},
+		{title: "members", drop: 2},
+		{title: "sessions", drop: 3},
+		{title: "harness", drop: 1},
 		{title: "state"},
 		{title: "opened"},
 	}

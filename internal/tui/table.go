@@ -13,11 +13,17 @@ import (
 // the widest cell (or the title) wins, capped at max when set. A flex column
 // is the one that gives up width when the table is too narrow and that
 // absorbs spare width when it is wide.
+//
+// A column with drop set is left out altogether when the table does not fit,
+// lowest drop first, so that the columns after it stay on screen. keep is how
+// much of its content a flex column holds on to at the expense of those.
 type column struct {
 	title string
 	max   int
 	flex  bool
 	right bool
+	drop  int
+	keep  int
 }
 
 // cell is one table cell: plain text, the style it is drawn with when its
@@ -226,9 +232,38 @@ func (t *table) handleKey(k string) bool {
 	return true
 }
 
-// widths computes column widths for a total width. Columns start at their
-// natural width; when that is too wide the flex columns shrink, and when
-// there is room to spare the first flex column takes it.
+// floor is the narrowest a flex column shrinks to.
+func (c column) floor() int { return max(lipgloss.Width(c.title)+2, 8) }
+
+// hide zeroes the widths of the columns to leave out of a table avail cells
+// wide, given the natural widths.
+func (t *table) hide(ws []int, avail int) {
+	for {
+		need, next := -len(gap), -1
+		for i, c := range t.cols {
+			if ws[i] == 0 {
+				continue
+			}
+			x := ws[i]
+			if c.flex {
+				x = min(x, max(c.keep, c.floor()))
+			}
+			need += x + len(gap)
+			if c.drop > 0 && (next < 0 || c.drop < t.cols[next].drop) {
+				next = i
+			}
+		}
+		if need <= avail || next < 0 {
+			return
+		}
+		ws[next] = 0
+	}
+}
+
+// widths computes column widths for a total width, where 0 means the column is
+// not shown. Columns start at their natural width; when that is too wide the
+// droppable ones are left out and then the flex columns shrink, and when there
+// is room to spare the flex columns share it.
 func (t *table) widths(w int) []int {
 	ws := make([]int, len(t.cols))
 	for i, c := range t.cols {
@@ -244,21 +279,20 @@ func (t *table) widths(w int) []int {
 			ws[i] = c.max
 		}
 	}
-	total := len(gap) * (len(t.cols) - 1)
-	for _, x := range ws {
-		total += x
-	}
 	avail := w - 1
+	t.hide(ws, avail)
+	total := -len(gap)
+	for _, x := range ws {
+		if x > 0 {
+			total += x + len(gap)
+		}
+	}
 	if over := total - avail; over > 0 {
 		for i := len(t.cols) - 1; i >= 0 && over > 0; i-- {
-			if !t.cols[i].flex {
+			if !t.cols[i].flex || ws[i] == 0 {
 				continue
 			}
-			floor := lipgloss.Width(t.cols[i].title) + 2
-			if floor < 8 {
-				floor = 8
-			}
-			cut := ws[i] - floor
+			cut := ws[i] - t.cols[i].floor()
 			if cut > over {
 				cut = over
 			}
@@ -270,7 +304,7 @@ func (t *table) widths(w int) []int {
 	} else if spare := -over; spare > 0 {
 		var flex []int
 		for i, c := range t.cols {
-			if c.flex {
+			if c.flex && ws[i] > 0 {
 				flex = append(flex, i)
 			}
 		}
@@ -308,8 +342,11 @@ func (t *table) view(w, h int) string {
 		t.page = 1
 	}
 
-	heads := make([]string, len(t.cols))
+	heads := make([]string, 0, len(t.cols))
 	for i, c := range t.cols {
+		if ws[i] == 0 {
+			continue
+		}
 		title := c.title
 		if i == t.sortCol {
 			if t.sortDesc {
@@ -318,7 +355,7 @@ func (t *table) view(w, h int) string {
 				title += "↑"
 			}
 		}
-		heads[i] = fit(title, ws[i], c.right)
+		heads = append(heads, fit(title, ws[i], c.right))
 	}
 	var b strings.Builder
 	b.WriteString(" " + styleColHead.Render(strings.Join(heads, gap)))
@@ -345,13 +382,16 @@ func (t *table) view(w, h int) string {
 		b.WriteString("\n")
 		if i == t.cursor && !t.static {
 			sep := styleSelBg.Render(gap)
-			parts := make([]string, len(t.cols))
+			parts := make([]string, 0, len(t.cols))
 			for c := range t.cols {
+				if ws[c] == 0 {
+					continue
+				}
 				cl := cell{}
 				if c < len(r.cells) {
 					cl = r.cells[c]
 				}
-				parts[c] = cl.style.Inherit(styleSelBg).Render(fit(cl.text, ws[c], t.cols[c].right))
+				parts = append(parts, cl.style.Inherit(styleSelBg).Render(fit(cl.text, ws[c], t.cols[c].right)))
 			}
 			line := styleSelGutter.Render("▌") + strings.Join(parts, sep)
 			if pad := w - lipgloss.Width(line); pad > 0 {
@@ -360,13 +400,16 @@ func (t *table) view(w, h int) string {
 			b.WriteString(line)
 			continue
 		}
-		parts := make([]string, len(t.cols))
+		parts := make([]string, 0, len(t.cols))
 		for c := range t.cols {
+			if ws[c] == 0 {
+				continue
+			}
 			cl := cell{}
 			if c < len(r.cells) {
 				cl = r.cells[c]
 			}
-			parts[c] = cl.style.Render(fit(cl.text, ws[c], t.cols[c].right))
+			parts = append(parts, cl.style.Render(fit(cl.text, ws[c], t.cols[c].right)))
 		}
 		b.WriteString(" " + strings.Join(parts, gap))
 	}
