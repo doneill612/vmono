@@ -100,6 +100,12 @@ type Config struct {
 	// session push` and `vmono edit`. It is on by default, since OpenCode would
 	// otherwise run them without asking.
 	OpenCodeAskPushEdit bool `toml:"opencode_ask_push_edit"`
+	// OpenCodeConversations has vmono put a small plugin in each OpenCode 2
+	// session that tells it of the conversations OpenCode holds there, so they
+	// can be listed and resumed by id. It is off by default: OpenCode then adds
+	// no plugin to the session, and vmono hears of no conversation of it, though
+	// `--continue` still works.
+	OpenCodeConversations bool `toml:"opencode_conversations"`
 	// Hooks are the commands run at points in every session's life, by name.
 	Hooks map[string]Hook `toml:"hooks,omitempty"`
 
@@ -406,6 +412,9 @@ func overlay(dst *Config, src Config, present map[string]bool) {
 	}
 	if present["opencode_ask_push_edit"] {
 		dst.OpenCodeAskPushEdit = src.OpenCodeAskPushEdit
+	}
+	if present["opencode_conversations"] {
+		dst.OpenCodeConversations = src.OpenCodeConversations
 	}
 	if present["hooks"] {
 		dst.Hooks = src.Hooks

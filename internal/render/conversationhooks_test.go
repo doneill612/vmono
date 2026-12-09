@@ -16,9 +16,10 @@ func TestWriteConversationHooks(t *testing.T) {
 		opts Options
 		want []string
 	}{
-		"none":        {Options{Adapters: []string{AdapterAgentSkills}}, nil},
-		"opencode 1":  {Options{Adapters: []string{AdapterOpenCode}}, nil},
-		"every other": {Options{Adapters: []string{AdapterOpenCode}, OpenCodeV2: true, CodexHooks: true, PiExtension: true}, all},
+		"none":           {Options{Adapters: []string{AdapterAgentSkills}}, nil},
+		"opencode 1":     {Options{Adapters: []string{AdapterOpenCode}, OpenCodeConversations: true}, nil},
+		"opencode 2 off": {Options{Adapters: []string{AdapterOpenCode}, OpenCodeV2: true}, nil},
+		"every other":    {Options{Adapters: []string{AdapterOpenCode}, OpenCodeV2: true, OpenCodeConversations: true, CodexHooks: true, PiExtension: true}, all},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := &writer{dir: t.TempDir()}
@@ -37,5 +38,54 @@ func TestWriteConversationHooks(t *testing.T) {
 				t.Errorf("%s is not JSON", codexHooksPath)
 			}
 		})
+	}
+}
+
+// TestOpenCodeConversationsOptOut checks that turning the option off removes
+// the plugin an earlier render wrote, and the plugins directory it leaves
+// empty, but neither another plugin of the user's nor the skills.
+func TestOpenCodeConversationsOptOut(t *testing.T) {
+	w := &writer{dir: t.TempDir()}
+	on := Options{Adapters: []string{AdapterOpenCode}, OpenCodeV2: true, OpenCodeConversations: true}
+	off := on
+	off.OpenCodeConversations = false
+	skill := filepath.Join(w.dir, ".opencode", "skills", "vmono", "SKILL.md")
+	if err := os.MkdirAll(filepath.Dir(skill), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(skill, []byte("skill"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := writeConversationHooks(w, on); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(w.abs(openCodeConversationsPath)); err != nil {
+		t.Fatalf("plugin not written: %v", err)
+	}
+	if err := writeConversationHooks(w, off); err != nil {
+		t.Fatal(err)
+	}
+	for _, gone := range []string{openCodeConversationsDir, openCodePluginsDir} {
+		if _, err := os.Stat(w.abs(gone)); !os.IsNotExist(err) {
+			t.Errorf("%s still exists: %v", gone, err)
+		}
+	}
+	if _, err := os.Stat(skill); err != nil {
+		t.Errorf("skill removed: %v", err)
+	}
+
+	own := filepath.Join(w.dir, openCodePluginsDir, "mine.ts")
+	if err := writeConversationHooks(w, on); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(own, []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeConversationHooks(w, off); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(own); err != nil {
+		t.Errorf("the user's own plugin was removed: %v", err)
 	}
 }

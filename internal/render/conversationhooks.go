@@ -1,6 +1,9 @@
 package render
 
-import _ "embed"
+import (
+	_ "embed"
+	"os"
+)
 
 // The hooks through which harnesses other than Claude Code, whose plugin has
 // its own, tell vmono of their conversations. They are TypeScript where the
@@ -37,20 +40,29 @@ const codexHooks = `{
 // a directory with an index, the form of local plugin it documents.
 const (
 	codexHooksPath            = ".codex/hooks.json"
-	openCodeConversationsPath = ".opencode/plugins/vmono-conversations/index.ts"
+	openCodePluginsDir        = ".opencode/plugins"
+	openCodeConversationsDir  = openCodePluginsDir + "/vmono-conversations"
+	openCodeConversationsPath = openCodeConversationsDir + "/index.ts"
 	piConversationsPath       = ".pi/extensions/vmono-conversations.ts"
 )
 
 // writeConversationHooks writes the hooks the configured harnesses need.
-// OpenCode 1 has another plugin API and gets none.
+//
+// OpenCode's is written only for OpenCode 2 and only when the user has asked
+// for it with opencode_conversations, since it is a plugin in the session that
+// OpenCode loads. OpenCode 1 has another plugin API and gets none. When
+// OpenCode's is not wanted, the directory an earlier render wrote is removed,
+// vmono owning it outright, and so is the plugins directory above it if that
+// leaves it empty, so turning the option off leaves no trace in a session.
 func writeConversationHooks(w *writer, opts Options) error {
+	openCode := opts.has(AdapterOpenCode) && opts.OpenCodeV2 && opts.OpenCodeConversations
 	for _, f := range []struct {
 		wanted        bool
 		path, content string
 	}{
 		{opts.CodexHooks, codexHooksPath, codexHooks},
 		{opts.PiExtension, piConversationsPath, piConversations},
-		{opts.has(AdapterOpenCode) && opts.OpenCodeV2, openCodeConversationsPath, openCodeConversations},
+		{openCode, openCodeConversationsPath, openCodeConversations},
 	} {
 		if !f.wanted {
 			continue
@@ -58,6 +70,13 @@ func writeConversationHooks(w *writer, opts Options) error {
 		if err := w.file(f.path, f.content); err != nil {
 			return err
 		}
+	}
+	if !openCode {
+		if err := w.remove(openCodeConversationsDir); err != nil {
+			return err
+		}
+		// Only succeeds on an empty directory, which is the intent.
+		_ = os.Remove(w.abs(openCodePluginsDir))
 	}
 	return nil
 }
