@@ -84,7 +84,7 @@ vmono never reads a harness's own storage. It records a conversation when it giv
 | Harness | Listed | Needs | `--continue` | `--pick` |
 | --- | --- | --- | --- | --- |
 | Claude Code | yes | the session folder trusted, as for the [plugin](claude-code-plugin.md) | yes | yes |
-| OpenCode 2 | those started from now on | nothing | yes | no |
+| OpenCode 2 | those started from now on | [`opencode_conversations = true`](configuration.md) | yes | no |
 | Codex | once the hook is approved | the project trusted, then vmono's hook approved with `/hooks` | yes | yes |
 | Pi | yes | the project trusted | yes | yes |
 | OpenCode 1, other harnesses | no | | where [configured](configuration.md#harnesses) | where configured |
