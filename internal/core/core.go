@@ -539,7 +539,11 @@ func (c *Core) Render(s *Session) ([]string, error) {
 
 // renderOptions returns what rendering needs from the config.
 func (c *Core) renderOptions() render.Options {
-	opts := render.Options{Adapters: c.adapters(), OpenCodeSkipPushEditAsk: !c.Cfg.OpenCodeAskPushEdit}
+	opts := render.Options{
+		Adapters:                c.adapters(),
+		OpenCodeSkipPushEditAsk: !c.Cfg.OpenCodeAskPushEdit,
+		OpenCodeConversations:   c.Cfg.OpenCodeConversations,
+	}
 	for _, name := range c.Cfg.HarnessNames() {
 		h := c.Cfg.Harness[name]
 		switch {

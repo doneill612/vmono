@@ -33,6 +33,11 @@ type Options struct {
 	// session push` and `vmono edit`. It is the inverse of the config's
 	// opencode_ask_push_edit, so that unset Options still ask.
 	OpenCodeSkipPushEditAsk bool
+	// OpenCodeConversations writes the per-session plugin that tells vmono of
+	// OpenCode 2's conversations. It mirrors the config's opencode_conversations
+	// and is off unless set; when it is off, a plugin an earlier render wrote
+	// is removed.
+	OpenCodeConversations bool
 	// CodexHooks and PiExtension say that a configured harness runs Codex or
 	// Pi, which share the agent-skills adapter but report their conversations
 	// in their own ways.

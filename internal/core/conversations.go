@@ -68,6 +68,8 @@ func (c *Core) ListConversations(s *Session) ConversationList {
 	}
 	heard := slices.ContainsFunc(out.Conversations, func(conv manifest.Conversation) bool { return conv.Harness == name })
 	switch {
+	case h.Adapter == render.AdapterOpenCode && !c.Cfg.OpenCodeConversations && openCodeV2(h.Command):
+		out.Note = "OpenCode conversations are recorded once opencode_conversations = true is set in config.toml"
 	case !c.TracksConversations(h):
 		out.Note = name + " conversations are not tracked"
 	case !heard && h.Tool() == "codex":
@@ -130,13 +132,14 @@ func (c *Core) FindConversation(s *Session, ref string) (*manifest.Conversation,
 }
 
 // TracksConversations reports whether vmono hears of a harness's conversations:
-// it gives the harness their ids, or the session carries a hook for it.
+// it gives the harness their ids, or the session carries a hook for it. For
+// OpenCode 2 that hook is written only when opencode_conversations is set.
 func (c *Core) TracksConversations(h config.Harness) bool {
 	switch {
 	case len(h.NewArgs) > 0 || h.Adapter == render.AdapterClaudeCode:
 		return true
 	case h.Adapter == render.AdapterOpenCode:
-		return openCodeV2(h.Command)
+		return c.Cfg.OpenCodeConversations && openCodeV2(h.Command)
 	case h.Adapter == render.AdapterAgentSkills:
 		return h.Tool() == "codex" || h.Tool() == "pi"
 	}

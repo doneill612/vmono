@@ -71,6 +71,27 @@ func TestOpenCodeAskPushEdit(t *testing.T) {
 	}
 }
 
+// TestOpenCodeConversations pins that the per-session OpenCode plugin is off
+// unless the file turns it on.
+func TestOpenCodeConversations(t *testing.T) {
+	for content, want := range map[string]bool{
+		"":                                false,
+		"opencode_conversations = true\n": true,
+	} {
+		file := filepath.Join(t.TempDir(), "config.toml")
+		if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := readFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.OpenCodeConversations != want {
+			t.Errorf("%q: OpenCodeConversations = %v, want %v", content, cfg.OpenCodeConversations, want)
+		}
+	}
+}
+
 // TestCheckForUpdates pins that the TUI's update check is on by default and
 // can be turned off in the file or the environment, which wins.
 func TestCheckForUpdates(t *testing.T) {
