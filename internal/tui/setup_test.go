@@ -66,3 +66,20 @@ func TestSettingsAutoUpdate(t *testing.T) {
 		t.Errorf("after cancelling: auto_update = %v, %v", cfg.AutoUpdate, err)
 	}
 }
+
+// TestSettingsHintsFollowFocus checks that the hint bar offers only the keys
+// that act on the focused field: tab in the paths, ctrl+o in a hook and space
+// on the auto-update switch.
+func TestSettingsHintsFollowFocus(t *testing.T) {
+	env := testutil.NewEnv(t)
+	d := newDriver(t, env, "")
+	d.key("c")
+	d.has("Complete path", "Next field")
+	d.lacks("Warn/abort on failure", "Switch auto-update")
+	d.key("down", "down")
+	d.has("Warn/abort on failure", "Save")
+	d.lacks("Complete path", "Switch auto-update")
+	d.key("up", "up", "up")
+	d.has("Switch auto-update", "Save")
+	d.lacks("Complete path", "Warn/abort on failure")
+}
