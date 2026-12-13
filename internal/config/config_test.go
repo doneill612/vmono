@@ -6,7 +6,16 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/doneill612/vmono/internal/testutil"
 )
+
+// TestMain drops the variables the calling shell has for vmono, which would
+// otherwise override the files these tests load.
+func TestMain(m *testing.M) {
+	testutil.UnsetEnv()
+	os.Exit(m.Run())
+}
 
 func TestDefaultsWhenMissing(t *testing.T) {
 	cfg, err := LoadFrom(filepath.Join(t.TempDir(), "nope.toml"))
