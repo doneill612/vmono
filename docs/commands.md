@@ -10,7 +10,7 @@ Every read command takes `--json`. Anything that could discard work refuses unle
 | `vmono help concepts` | What package, session, member and the other [terms](concepts.md) mean |
 | `vmono init [--source-root P]... [--package-root P]` | Write the global config without prompts |
 | `vmono ls` / `vmono repos` | List packages / known repos |
-| `vmono new <pkg> --active a,b [--ref c] [--purpose-file F] [--context-file F] [--harness H] [--session S [--prefix P] [--from [MEMBER=]REF]... [--track] [--reuse-branch]]` | Define a package, and optionally start its first session |
+| `vmono new <pkg> --active a,b [--ref c] [--base [MEMBER=]REF]... [--purpose-file F] [--context-file F] [--harness H] [--session S [--prefix P] [--from [MEMBER=]REF]... [--track] [--reuse-branch]]` | Define a package, and optionally start its first session. `--base` sets [what members start from](sessions.md#the-packages-base) |
 | `vmono session new [pkg] <name> [--prefix P] [--from [MEMBER=]REF]... [--track] [--reuse-branch]` | Start a session: a worktree of every member, the active ones all on one branch. See [Starting a session](sessions.md#starting-a-session) |
 | `vmono session ls [pkg]` | List a package's sessions and whether each is in progress, pushed or merged |
 | `vmono session update [pkg/session] [--member NAME]... [--no-fetch] [--dry-run] [--json]` | Fetch, then rebase each branch that is not pushed onto its base, and merge what is new into each that is. See [Updating](sessions.md#updating) |
@@ -29,6 +29,7 @@ Every read command takes `--json`. Anything that could discard work refuses unle
 | `vmono show [pkg[/session]]` | Purpose, context, notes, sessions and members; with a session, each member's live state |
 | `vmono describe [pkg] --purpose T \| --context T \| --overview T` | Replace the purpose, context or overview (`--purpose-file`, `--context-file`, `--overview-file` too) |
 | `vmono role [pkg] <member> TEXT` | Set a member's role |
+| `vmono base [pkg] <member> REF` | Set what a member [starts from](sessions.md#the-packages-base) in new sessions: the base of an active member, the ref of a reference one |
 | `vmono note [pkg] TEXT` | Append a note to the package, stamped with time and author |
 | `vmono open [pkg[/session]] [--harness H] [--continue \| --resume ID \| --pick] [-- ARGS]` | Launch a harness at a session root, with a new [conversation](sessions.md#conversations), its latest one, the one named, or one picked in its own list |
 | `vmono conversations [pkg[/session]]` | List the session's harness [conversations](sessions.md#conversations), the one seen last first |

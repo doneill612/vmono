@@ -65,8 +65,8 @@ var Entries = []Entry{
 		Term:  "base",
 		Short: "what an active member's branch is built on",
 		Long: "The branch an active member's new branch starts from and merges into. It " +
-			"is set in the package (default origin/HEAD, the remote's default branch). " +
-			"Shown as \"built on\".",
+			"is set in the package (default origin/HEAD, the remote's default branch), " +
+			"and sessions that exist keep theirs when it changes. Shown as \"built on\".",
 	},
 	{
 		Term:  "build on",

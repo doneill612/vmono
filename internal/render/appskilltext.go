@@ -213,6 +213,13 @@ The purpose, context, notes and roles have commands of their own, listed by
 adding a note to rewriting the context: it never loses information. Before
 replacing text, read what is there and keep what is still true.
 
+## What members start from
+
+New sessions start each member from the remote's default branch. When the work
+goes to another branch, ` + "`vmono new`" + ` can set that for the package, and
+` + "`vmono base`" + ` changes it later. Sessions that already exist keep what they
+were started from.
+
 ## Exploring the members
 
 ` + "`vmono package init`" + ` has a harness read every member and record an overview that

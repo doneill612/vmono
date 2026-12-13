@@ -9,8 +9,8 @@
 | Conversation | What a harness itself calls a session: one chat with the agent. A session can have several, and any can be [resumed](sessions.md#conversations). |
 | Member | A source repo included in a package. Every session has a worktree of every member. |
 | Active member | Checked out on the session's branch. The agent may edit it and commit to it, and you push it. |
-| Reference member | Checked out detached under `_ref/`, at the package's `ref` or what a session names with `--from MEMBER=REF`. Read-only context, and shown as `read-only` in the TUI. |
-| Base | What a member's branch is built on and merges into: the `base` in the package manifest (default `origin/HEAD`), or what a session names with `--from`. Shown as `built on` in the TUI. |
+| Reference member | Checked out detached under `_ref/`, at the package's [`ref`](sessions.md#the-packages-base) or what a session names with `--from MEMBER=REF`. Read-only context, and shown as `read-only` in the TUI. |
+| Base | What a member's branch is built on and merges into: the `base` in the package manifest (default `origin/HEAD`, and [set per member](sessions.md#the-packages-base)), or what a session names with `--from`. Shown as `built on` in the TUI. |
 | Branch | The one branch a session's active members are on: the session's name, after the prefix if there is one. |
 | Build on | Start a session's new branches on something other than the base, per member if they differ: `--from`, or `build on` in the TUI. A local branch and the remote's are [separate choices](sessions.md#what-a-new-branch-starts-from). |
 | Prefix | What goes before the session's name, with a slash, in its branch: `--prefix`. |
