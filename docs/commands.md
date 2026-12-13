@@ -16,13 +16,13 @@ Every read command takes `--json`. Anything that could discard work refuses unle
 | `vmono session update [pkg/session] [--member NAME]... [--no-fetch] [--dry-run] [--json]` | Fetch, then rebase each branch that is not pushed onto its base, and merge what is new into each that is. See [Updating](sessions.md#updating) |
 | `vmono session review [pkg/session] [--member NAME]... [--json]` | Show what a push would publish, changing nothing (the read-only form of `session push`) |
 | `vmono session push [pkg/session] [--member NAME]... [--dry-run] [--json]` | Push each member's branch to its remote, never forced. See [Pushing](sessions.md#pushing) |
-| `vmono session rm <pkg>/<session> [--force] [--delete-branches]` | Remove a session; the package and its other sessions stay. Branches are kept unless empty, or merged and asked for. See [Removing a session](sessions.md#removing-a-session) |
+| `vmono session rm <pkg>/<session> [--force] [--keep-branches]` | Remove a session; the package and its other sessions stay. Branches that are empty or merged are deleted, unless `--keep-branches` keeps the merged ones; the rest are kept. See [Removing a session](sessions.md#removing-a-session) |
 | `vmono package clone <src> <new> [--all-active \| --all-ref] [--active a,b] [--ref c]` | Define a package as a copy of another: same members, purpose, context, notes and overview, with only members' modes changed. `--active` and `--ref` take member names, and override `--all-active` and `--all-ref`. No sessions are copied. See [Cloning a package](package-init.md#cloning-a-package) |
 | `vmono package init [pkg] [--harness H]` | Explore the members with a harness and record an overview. See [Initializing a package](package-init.md). `--clean [--force]` removes a checkout an earlier run left behind |
 | `vmono package record [pkg] (FILE \| -)` | What the agent records with: JSON with `overview`, and optionally `purpose` and `roles` |
 | `vmono package suggestions [pkg] [--review \| --accept ID,... --dismiss ID,... \| --json]` | List, review, accept or dismiss the setup and teardown commands an initialization suggested |
 | `vmono add [pkg] <repo> [--ref] [--role R]` | Add a member to the package, and so to every session (a known repo name or any path) |
-| `vmono rm [pkg] <member> [--force] [--delete-branch]` | Remove a member from every session |
+| `vmono rm [pkg] <member> [--force] [--keep-branch]` | Remove a member from every session. Its merged branches are deleted unless `--keep-branch` is given |
 | `vmono edit [pkg]` | Edit the package manifest in `$EDITOR`; changes apply as a diff to every session |
 | `vmono sync [pkg[/session]] [--refs]` | Recreate missing worktrees and regenerate files, in one session or all of a package's; `--refs` moves reference members to the latest fetched commit of their ref, the session's own where it names one |
 | `vmono status [pkg[/session]]` | The session's state, and per member: branch or ref, uncommitted work, and how far it is from pushed and merged |
@@ -35,7 +35,7 @@ Every read command takes `--json`. Anything that could discard work refuses unle
 | `vmono conversations [pkg[/session]]` | List the session's harness [conversations](sessions.md#conversations), the one seen last first |
 | `vmono open [pkg[/session]] --shell` | Open your shell at a session root instead, with the session's `VMONO_*` variables, wherever the `launcher` setting would put the harness |
 | `vmono path [pkg[/session]]` | Print a session's path, or the package's when no session is meant |
-| `vmono delete <pkg> [--force] [--delete-branches]` | Tear down a package and every one of its sessions |
+| `vmono delete <pkg> [--force] [--keep-branches]` | Tear down a package and every one of its sessions |
 | `vmono inspect [pkg[/session]]` | A session's full resolved model as JSON, including each member's `git_common_dir` |
 | `vmono doctor [--fix]` | Find drift, migrate packages and sessions from earlier versions, and rebuild the index |
 | `vmono update [VERSION] [--check] [--force] [--json] [--auto on\|off]` | Update vmono itself to the latest release, or to `VERSION`. `--check` only reports, and exits `0` whether or not there is an update. `--force` replaces a binary built from source or by `go install`. `--auto` turns [auto-update](installation.md#auto-update) on or off instead of updating. See [Updating](installation.md#updating) |

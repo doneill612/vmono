@@ -202,9 +202,9 @@ and show up again in a new pull request. ` + "`vmono session update`" + ` and ` 
 leave such members alone for that reason.
 
 - When everything is merged, tell the user, and that they can remove the session with
-  ` + "`vmono session rm PACKAGE/SESSION`" + `, or ctrl+d in the TUI. Say that branches are kept
-  unless they add ` + "`--delete-branches`" + `, which deletes the merged ones, squash merges
-  included. More work belongs in a new session.
+  ` + "`vmono session rm PACKAGE/SESSION`" + `, or ctrl+d in the TUI. Say that this deletes the
+  merged branches, squash merges included, and keeps the rest; ` + "`--keep-branches`" + ` keeps
+  the merged ones too. More work belongs in a new session.
 - ` + "`remote-deleted`" + ` cannot be told from a branch someone deleted unmerged. Say so, and ask
   the user whether its pull request was merged.
 - If you committed to a branch after it was merged, those commits are not on the base.

@@ -174,12 +174,12 @@ On the old branch itself, `git rebase --onto origin/main LAST_MERGED_COMMIT` doe
 
 `vmono session rm pkg/session`, or `ctrl+d` in the TUI, removes the worktrees, the session directory, and the tmux session or herdr workspace it runs in, even when that is where you are (the TUI says so before you confirm). It is refused while a member has uncommitted or untracked files, or commits on no branch (a detached HEAD), unless forced. So is one whose directory is no longer a worktree of its source, which a [forced removal deletes](safety.md#what-vmono-guarantees).
 
-Commits on a branch never stop it, since the branch stays in the source repo:
+Commits on a branch never stop it, since a branch with unmerged work stays in the source repo:
 
 | Branch | On removal |
 | --- | --- |
 | vmono made it, nothing was committed to it, and it is on no remote | Deleted |
-| Merged, by any of the three kinds above | Kept, or deleted with `--delete-branches` (`b` in the TUI) |
+| Merged, by any of the three kinds above | Deleted, or kept with `--keep-branches` (`b` in the TUI) |
 | Anything else, with or without `--force` | Kept |
 
 Each branch that is kept or deleted is listed with the reason, before you confirm in the TUI and afterwards on the command line. Sessions are disposable: start one of the same name and prefix with `--track` (or `--reuse-branch` if it was never pushed) to take its branch up again, for example for review feedback.

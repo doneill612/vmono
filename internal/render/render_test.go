@@ -164,7 +164,7 @@ func TestSkillTeachesPushingAndWhatFollows(t *testing.T) {
 		"vmono session review --json", "vmono session push --json", "Push only when the user asks", "Never use `git push`",
 		"vmono session update --json", `(cd "MEMBER_PATH" && git add -- "FILE")`,
 		`(cd "MEMBER_PATH" && git -c core.editor=true rebase --continue)`, "Never rebase or amend commits that have been pushed",
-		"squash", "`remote-deleted`", "vmono session rm PACKAGE/SESSION", "--delete-branches", "Never remove the session", "git rebase --onto BASE LAST_MERGED_COMMIT",
+		"squash", "`remote-deleted`", "vmono session rm PACKAGE/SESSION", "--keep-branches", "Never remove the session", "git rebase --onto BASE LAST_MERGED_COMMIT",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("skill missing %q", want)
