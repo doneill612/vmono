@@ -224,9 +224,9 @@ func newPathCmd() *cobra.Command {
 
 // newDeleteCmd builds `vmono delete`.
 func newDeleteCmd() *cobra.Command {
-	var force, deleteBranches bool
+	var force, keepBranches bool
 	cmd := &cobra.Command{
-		Use:   "delete <pkg> [--force] [--delete-branches]",
+		Use:   "delete <pkg> [--force] [--keep-branches]",
 		Short: "Tear down a package and every one of its sessions",
 		Long:  "Remove a package and every one of its sessions.\n\n" + branchesHelp,
 		Args:  cobra.ExactArgs(1),
@@ -242,7 +242,7 @@ func newDeleteCmd() *cobra.Command {
 			var res core.DeleteResult
 			err = withEvents(cmd.ErrOrStderr(), c, func() error {
 				var derr error
-				res, derr = c.Delete(p, core.DeleteOptions{Force: force, DeleteBranches: deleteBranches})
+				res, derr = c.Delete(p, core.DeleteOptions{Force: force, KeepMerged: keepBranches})
 				return derr
 			})
 			if err != nil {
@@ -255,6 +255,6 @@ func newDeleteCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&force, "force", false, "delete even if members have unsaved work in any session")
-	cmd.Flags().BoolVar(&deleteBranches, "delete-branches", false, "also delete the branches whose work has been merged")
+	keepBranchesFlag(cmd, &keepBranches, "keep-branches", "delete-branches")
 	return cmd
 }

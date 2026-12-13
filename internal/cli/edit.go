@@ -298,11 +298,11 @@ func newAddCmd() *cobra.Command {
 
 // newRmCmd builds `vmono rm`.
 func newRmCmd() *cobra.Command {
-	var force, deleteBranch bool
+	var force, keepBranch bool
 	cmd := &cobra.Command{
-		Use:   "rm [pkg] <member> [--force] [--delete-branch]",
+		Use:   "rm [pkg] <member> [--force] [--keep-branch]",
 		Short: "Remove a member from the package, and so from every session",
-		Long:  "Remove a member from the package and its worktree from every session.\n\n" + strings.ReplaceAll(branchesHelp, "--delete-branches", "--delete-branch"),
+		Long:  "Remove a member from the package and its worktree from every session.\n\n" + strings.ReplaceAll(branchesHelp, "--keep-branches", "--keep-branch"),
 		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			pkg, rest := splitPkgArgs(args, 2)
@@ -313,7 +313,7 @@ func newRmCmd() *cobra.Command {
 			var res core.DeleteResult
 			err = withEvents(cmd.ErrOrStderr(), c, func() error {
 				var rerr error
-				res, rerr = c.RemoveMember(p, rest[0], core.RemoveOptions{Force: force, DeleteBranch: deleteBranch})
+				res, rerr = c.RemoveMember(p, rest[0], core.RemoveOptions{Force: force, KeepMerged: keepBranch})
 				return rerr
 			})
 			if err != nil {
@@ -326,6 +326,6 @@ func newRmCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&force, "force", false, "remove even if the member has unsaved work in any session")
-	cmd.Flags().BoolVar(&deleteBranch, "delete-branch", false, "also delete the branches whose work has been merged")
+	keepBranchesFlag(cmd, &keepBranch, "keep-branch", "delete-branch")
 	return cmd
 }

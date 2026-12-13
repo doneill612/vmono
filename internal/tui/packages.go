@@ -491,7 +491,7 @@ func (m *packagesModel) startDelete(name string) tea.Cmd {
 				title:   "Delete " + name,
 				removed: name,
 				run: func(_, _ bool) error {
-					_, err := c.Delete(p, core.DeleteOptions{Force: force, DeleteBranches: deleteBranches})
+					_, err := c.Delete(p, core.DeleteOptions{Force: force, KeepMerged: !deleteBranches})
 					return err
 				},
 			})

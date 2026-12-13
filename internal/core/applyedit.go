@@ -179,7 +179,7 @@ func (c *Core) ApplyEdit(p *Package, edited *manifest.Manifest, opts EditOptions
 	var res DeleteResult
 	for _, s := range ep.Sessions {
 		for _, mem := range removals {
-			ss, err := c.removeMemberSteps(s, mem, DeleteOptions{Force: opts.Force, keepBranches: again[mem.Name]}, &res)
+			ss, err := c.removeMemberSteps(s, mem, DeleteOptions{Force: opts.Force, KeepMerged: true, keepBranches: again[mem.Name]}, &res)
 			if err != nil {
 				return plan, err
 			}

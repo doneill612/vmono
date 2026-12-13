@@ -59,7 +59,7 @@ None of which you have to use.
 | `u` | [Update](sessions.md#updating) the session: rebase branches that are not pushed, and merge what is new into those that are |
 | `s` / `f` | Sync the session / fetch every member's source |
 | `e` | Edit the package |
-| `ctrl+d` | [Delete](sessions.md#removing-a-session) the session; the package and its other sessions stay. Shows what becomes of each branch; `b` also deletes the merged ones |
+| `ctrl+d` | [Delete](sessions.md#removing-a-session) the session; the package and its other sessions stay. Shows what becomes of each branch; merged ones are deleted unless `b` keeps them |
 | `y` | Copy the session path |
 
 | Key (members) | Does |

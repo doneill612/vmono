@@ -357,7 +357,9 @@ func TestUpdateMovesToTheBaseOnceWhatItIsBuiltOnMerged(t *testing.T) {
 				if _, err := c.DeleteSession(parent, DeleteOptions{Force: true}); err != nil {
 					t.Fatal(err)
 				}
-				testutil.Git(t, a, "branch", "-D", "parent")
+				if gitx.BranchExists(a, "parent") {
+					t.Fatal("removing the session should delete its merged branch")
+				}
 			}
 
 			res, err := c.Update(child, UpdateOptions{})

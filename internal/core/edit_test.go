@@ -134,7 +134,7 @@ func TestAddMemberAndRemoveMember(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(s.Dir, "beta")); err != nil {
 		t.Fatal("refused removal must leave the worktree")
 	}
-	res, err := c.RemoveMember(p, "beta", RemoveOptions{Force: true, DeleteBranch: true})
+	res, err := c.RemoveMember(p, "beta", RemoveOptions{Force: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,5 +334,29 @@ func TestApplyEditRejectsIdentityChangesAndReplacesSource(t *testing.T) {
 	}
 	if br := gitx.CurrentBranch(filepath.Join(s.Dir, "alpha")); br != "vmono/ident/work" {
 		t.Errorf("replaced worktree branch = %q", br)
+	}
+}
+
+// TestEditingOutAMemberKeepsItsMergedBranch covers that an edit, which has no
+// way to be told what to keep, does not delete merged branches.
+func TestEditingOutAMemberKeepsItsMergedBranch(t *testing.T) {
+	c, env := newCore(t)
+	a, b := env.NewSource(t, "alpha"), env.NewSource(t, "beta")
+	testutil.Git(t, b, "branch", "work")
+	p := mustPackage(t, c, request("keep", []string{a, b}, nil))
+	s, err := c.CreateSession(p, "work", SessionOptions{ReuseBranch: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := fate(t, c, s, "beta"); m.Fate != BranchMerged {
+		t.Fatalf("beta = %+v", m)
+	}
+	e := edited(p)
+	e.Members = e.Members[:1]
+	if _, err := c.ApplyEdit(p, e, EditOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if !gitx.BranchExists(b, "work") {
+		t.Error("the edit deleted a merged branch")
 	}
 }
