@@ -31,7 +31,7 @@ A package with two sessions looks like this:
 ├── token-refresh/           a session: what the harness opens
 │   ├── .vmono/session.toml  name, package, branches
 │   ├── .vmono/conversations.json  local, not committed: what can be resumed
-│   ├── .git/                the session's own repo (one harness project per session)
+│   ├── .git/                the session's own repo, on its branch (one harness project per session)
 │   ├── AGENTS.md            generated block + your own notes
 │   ├── CLAUDE.md            generated: @AGENTS.md
 │   ├── .claude/             generated: settings.json, skills/vmono (the Claude Code plugin)
