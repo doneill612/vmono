@@ -40,6 +40,43 @@ func TestNewEnvLeavesAnEnclosingSession(t *testing.T) {
 	}
 }
 
+// TestInheritedVariablesAreCleared checks that NewEnv and UnsetEnv drop the
+// session, herdr and tmux variables by prefix, including ones vmono does not
+// have yet, and leave the sharding variables alone.
+func TestInheritedVariablesAreCleared(t *testing.T) {
+	cleared := []string{"VMONO_SOME_NEW_SETTING", "HERDR_PANE_ID", "TMUX", "TMUX_PANE"}
+	set := func(t *testing.T) {
+		for _, k := range cleared {
+			t.Setenv(k, "inherited")
+		}
+		t.Setenv("VMTEST_SHARDS", "1")
+	}
+	t.Run("NewEnv", func(t *testing.T) {
+		set(t)
+		testutil.NewEnv(t)
+		for _, k := range cleared {
+			if v := os.Getenv(k); v != "" {
+				t.Errorf("%s = %q, want it cleared", k, v)
+			}
+		}
+		if v := os.Getenv("VMTEST_SHARDS"); v != "1" {
+			t.Errorf("VMTEST_SHARDS = %q, want it kept", v)
+		}
+	})
+	t.Run("UnsetEnv", func(t *testing.T) {
+		set(t)
+		testutil.UnsetEnv()
+		for _, k := range cleared {
+			if v, ok := os.LookupEnv(k); ok {
+				t.Errorf("%s = %q, want it unset", k, v)
+			}
+		}
+		if v := os.Getenv("VMTEST_SHARDS"); v != "1" {
+			t.Errorf("VMTEST_SHARDS = %q, want it kept", v)
+		}
+	})
+}
+
 // TestNewSourceCopiesAreIndependent checks that a copied source is the same as
 // one built from scratch, and that its remote is its own.
 func TestNewSourceCopiesAreIndependent(t *testing.T) {

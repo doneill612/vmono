@@ -22,8 +22,9 @@ type Env struct {
 }
 
 // NewEnv isolates git and vmono from the real machine: a fake HOME, no
-// global or system git config, a fixed identity, temp config/state dirs, and
-// a working directory inside the temp root.
+// global or system git config, a fixed identity, temp config/state dirs, a
+// working directory inside the temp root, and none of the variables that
+// vmono, herdr or tmux export into the shells they open (see isolatedKey).
 //
 // The working directory matters because vmono infers the package and session
 // by walking up from it. `go test` starts in the package under test, and
@@ -42,6 +43,9 @@ func NewEnv(t *testing.T) *Env {
 	gitconfig := filepath.Join(root, "gitconfig")
 	write(t, gitconfig, "[user]\n\tname = Test User\n\temail = test@example.com\n[init]\n\tdefaultBranch = main\n[protocol \"file\"]\n\tallow = always\n[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n[receive]\n\tautogc = false\n[core]\n\tfsync = none\n")
 
+	for _, k := range inheritedKeys() {
+		t.Setenv(k, "")
+	}
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("GIT_CONFIG_GLOBAL", gitconfig)
@@ -51,13 +55,46 @@ func NewEnv(t *testing.T) *Env {
 	t.Setenv("VMONO_STATE_DIR", filepath.Join(root, "state"))
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("XDG_STATE_HOME", "")
-	for _, k := range []string{"VMONO_PACKAGE", "VMONO_ROOT", "VMONO_AUTHOR", "VMONO_HARNESS", "VMONO_PACKAGE_ROOT", "VMONO_SOURCE_ROOTS", "VMONO_AUTO_COMMIT", "VMONO_FETCH_ON_CREATE", "VMONO_RETURN_TO_TUI", "VMONO_DEFAULT_HARNESS", "VMONO_SCAN_DEPTH", "VMONO_LAUNCHER", "VMONO_TMUX_SWITCH", "VMONO_NO_HOOKS", "VMONO_HERDR_FOCUS", "VMONO_DOWNLOAD_BASE", "VMONO_CHECK_FOR_UPDATES", "VMONO_AUTO_UPDATE", "VMONO_AUTO_UPDATED", "HERDR_ENV", "OPENCODE_CONFIG_DIR"} {
-		t.Setenv(k, "")
-	}
 	pk := filepath.Join(root, "pkgs")
 	mustMkdir(t, pk)
 	t.Setenv("VMONO_PACKAGE_ROOT", pk)
 	return &Env{Root: root, Home: home, PackageRoot: pk}
+}
+
+// UnsetEnv removes from the process every variable NewEnv would clear. It is
+// for the TestMain of a package whose tests read those variables without
+// building an Env: call it before m.Run, and have each test set what it needs
+// with t.Setenv.
+func UnsetEnv() {
+	for _, k := range inheritedKeys() {
+		os.Unsetenv(k)
+	}
+}
+
+// inheritedKeys returns the names of the set variables that isolatedKey
+// matches.
+func inheritedKeys() []string {
+	var keys []string
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); isolatedKey(k) {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
+// isolatedKey reports whether a variable would let the shell running the tests
+// change what they see. vmono sets VMONO_* in its sessions, and herdr and tmux
+// set HERDR_* and TMUX* in their panes, so tests run from any of them would
+// otherwise pick up the developer's settings. Matching by prefix covers a new
+// variable without anyone having to list it. The variables that control
+// sharding start with VMTEST_ and are not matched.
+func isolatedKey(k string) bool {
+	switch k {
+	case "TMUX", "TMUX_PANE", "OPENCODE_CONFIG_DIR":
+		return true
+	}
+	return strings.HasPrefix(k, "VMONO_") || strings.HasPrefix(k, "HERDR_")
 }
 
 // Git runs git in dir and fails the test on error, returning stdout.
