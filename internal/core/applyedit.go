@@ -63,9 +63,12 @@ func (c *Core) PlanEdit(p *Package, edited *manifest.Manifest) (*EditPlan, error
 // Removals that would discard work in any session return a *RefusedError
 // unless forced.
 //
+// A changed base or ref applies to sessions started afterwards: each existing
+// one records the old value and keeps it, and no worktree moves.
+//
 // Order: additions that do not reuse a removed path run first, in every
 // session, and are undone if one fails, then removals, then additions that
-// replace a removed path (a changed source, base or ref). A failure in the
+// replace a removed path (a changed source). A failure in the
 // last group leaves the removed worktrees gone; the saved manifest is
 // unchanged, so a following `vmono sync` rebuilds them.
 func (c *Core) ApplyEdit(p *Package, edited *manifest.Manifest, opts EditOptions) (manifest.Plan, error) {
@@ -84,6 +87,17 @@ func (c *Core) ApplyEdit(p *Package, edited *manifest.Manifest, opts EditOptions
 	adds := append([]manifest.Member(nil), plan.Add...)
 	for _, s := range plan.Switch {
 		adds = append(adds, s.New)
+	}
+	// What a member starts from is checked before anything changes, for those
+	// that are new or name something else now.
+	checks := append([]manifest.Member(nil), plan.Add...)
+	for _, s := range plan.Retarget {
+		checks = append(checks, s.New)
+	}
+	for _, mem := range checks {
+		if err := c.checkStart(mem); err != nil {
+			return plan, err
+		}
 	}
 	removals := plan.Removals()
 	for _, s := range ep.Sessions {
@@ -191,6 +205,9 @@ func (c *Core) ApplyEdit(p *Package, edited *manifest.Manifest, opts EditOptions
 		now, ok := ep.Next.Member(mem.Name)
 		forget := forgetMember
 		switch {
+		case ok && now.Mode == mem.Mode && now.Source != mem.Source:
+			// A base kept from the old repo means nothing in the new one.
+			forget = forgetBase
 		case ok && now.Mode == mem.Mode:
 			continue
 		case ok && now.Mode == manifest.ModeActive:
@@ -199,6 +216,10 @@ func (c *Core) ApplyEdit(p *Package, edited *manifest.Manifest, opts EditOptions
 		if err := forget(ep.Sessions, mem.Name); err != nil {
 			return plan, err
 		}
+	}
+
+	if err := (&apply.Runner{Events: c.Events, Rollback: true}).Run(pinSteps(ep.Sessions, plan.Retarget, ep.Srcs)); err != nil {
+		return plan, err
 	}
 
 	p.M = ep.Next

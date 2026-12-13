@@ -503,6 +503,11 @@ func (c *Core) createPackage(m *manifest.Manifest, message string) (*Package, er
 	if err := checkDistinctSources(m, srcs); err != nil {
 		return nil, err
 	}
+	for _, mem := range m.Members {
+		if err := c.checkStart(mem); err != nil {
+			return nil, err
+		}
+	}
 	dir, err := c.PackageDir(m.Name)
 	if err != nil {
 		return nil, err
