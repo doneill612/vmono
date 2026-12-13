@@ -42,7 +42,7 @@ Each member of a package says what it starts from: an active member its **base**
 
 | To set it | Do |
 | --- | --- |
-| When defining the package | `vmono new pkg --active api,web --base origin/develop`, with `--base MEMBER=REF` for one member; in the TUI, `b` on a member in the package editor |
+| When defining the package | `vmono new pkg --active api,web --base origin/develop`, with `--base MEMBER=REF` for one member; in the TUI, `b` on a repo while choosing them, or on a member in the package editor |
 | When adding a member | `vmono add pkg web --base origin/develop` |
 | Later | `vmono base pkg web origin/develop`, `b` in the package editor, or `vmono edit` |
 | Back to the default | `vmono base pkg web origin/HEAD` |

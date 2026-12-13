@@ -73,7 +73,7 @@ Creating a package returns to the packages screen; start a session from there (`
 
 ## What members start from
 
-In the package editor, `b` on a member opens the branch picker for it, to choose the [base](sessions.md#the-packages-base) of an active member or the ref of a `read-only` one. `default: origin/HEAD` puts back the remote's default branch, and a `read-only` member also takes a typed tag or commit. A member that starts somewhere else says so in its row, as in `on origin/develop`. Sessions that already exist keep what they were started from.
+In the package editor, `b` on a member, or on a repo while choosing them, opens the branch picker for it, to choose the [base](sessions.md#the-packages-base) of an active member or the ref of a `read-only` one. `default: origin/HEAD` puts back the remote's default branch, and a `read-only` member also takes a typed tag or commit. A member that starts somewhere else says so in its row, as in `on origin/develop`, or in the `base/ref` column while choosing repos, where `b` also selects the repo. Sessions that already exist keep what they were started from.
 
 ## The new session dialog
 

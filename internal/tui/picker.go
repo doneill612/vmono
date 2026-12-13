@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/doneill612/vmono/internal/core"
 	"github.com/doneill612/vmono/internal/discover"
 	"github.com/doneill612/vmono/internal/manifest"
 	"github.com/doneill612/vmono/internal/paths"
@@ -18,6 +19,9 @@ import (
 type pickSel struct {
 	Repo discover.Repo
 	Mode string
+	// Start is the base, or ref of a read-only one, chosen in the picker, ""
+	// for the default. It is nil when nothing was chosen there.
+	Start *string
 }
 
 // reposMsg delivers the known repos.
@@ -27,30 +31,37 @@ type reposMsg struct {
 }
 
 // pickerModel is the fuzzy-filterable table of every known repo. Space
-// toggles membership, a and r set active or reference, Enter returns to the
-// editor, and p adds a repo by path from anywhere on disk.
+// toggles membership, a and r set active or reference, b chooses what a repo
+// starts from, Enter returns to the editor, and p adds a repo by path from
+// anywhere on disk.
 type pickerModel struct {
 	e      *env
 	items  []discover.Repo
 	chosen map[string]string // repo path -> mode
-	loaded bool
-	spin   spinner.Model
-	tb     *table
-	filter string
+	// had holds the members the editor already had, and starts the repos whose
+	// base or ref was chosen here, in the mode they now have. Both are keyed by
+	// repo path.
+	had, starts map[string]manifest.Member
+	// picking is the repo path the branch picker is open for.
+	picking string
+	loaded  bool
+	spin    spinner.Model
+	tb      *table
+	filter  string
 
 	done   func([]pickSel) screen
 	cancel func() screen
 }
 
 // newPicker builds the picker. initial maps already-chosen repo paths to
-// their modes; extra are repos that must appear even if not discovered (a
+// their members; extra are repos that must appear even if not discovered (a
 // current member from outside any source root).
-func newPicker(e *env, initial map[string]string, extra []discover.Repo,
+func newPicker(e *env, initial map[string]manifest.Member, extra []discover.Repo,
 	done func([]pickSel) screen, cancel func() screen) *pickerModel {
-	m := &pickerModel{e: e, chosen: map[string]string{}, spin: newSpinner(), done: done, cancel: cancel,
-		tb: newTable([]column{{title: " ", max: 3}, {title: "name", max: 28}, {title: "mode", max: 9}, {title: "branch", max: 24}, {title: "path", flex: true}})}
+	m := &pickerModel{e: e, chosen: map[string]string{}, had: initial, starts: map[string]manifest.Member{}, spin: newSpinner(), done: done, cancel: cancel,
+		tb: newTable([]column{{title: " ", max: 3}, {title: "name", max: 28}, {title: "mode", max: 9}, {title: "base/ref", max: 24}, {title: "branch", max: 24, drop: 1}, {title: "path", flex: true}})}
 	for k, v := range initial {
-		m.chosen[k] = v
+		m.chosen[k] = v.Mode
 	}
 	m.items = append(m.items, extra...)
 	m.fill()
@@ -83,7 +94,7 @@ func (m *pickerModel) Crumb() string { return "repos" }
 // Hints implements screen.
 func (m *pickerModel) Hints() []hint {
 	return []hint{
-		{"space", "Toggle"}, {"a", "Active"}, {"r", "Read-only"}, {"p", "Find by path"},
+		{"space", "Toggle"}, {"a", "Active"}, {"r", "Read-only"}, {"b", "Base/ref"}, {"p", "Find by path"},
 		{"/", "Filter"}, {"enter", "Done"}, {"esc", "Cancel"},
 	}
 }
@@ -102,15 +113,16 @@ func (m *pickerModel) filterValue() string { return m.filter }
 func (m *pickerModel) fill() {
 	var rows []row
 	for _, r := range m.items {
-		mark, mode := styled("[ ]", styleDim), plain("")
+		mark, mode, start := styled("[ ]", styleDim), plain(""), ""
 		if md, ok := m.chosen[r.Path]; ok {
 			mark = styled("[x]", styleOK)
 			mode = styled(terms.ModeLabel(md, false), styleOK)
+			start = m.startShown(r.Path, md)
 		}
 		rows = append(rows, row{
 			id:     r.Path,
 			search: r.Name + " " + r.Path,
-			cells:  []cell{mark, plain(r.Name), mode, styled(r.Branch, styleDim), styled(paths.Contract(r.Path), styleDim)},
+			cells:  []cell{mark, plain(r.Name), mode, plain(start), styled(r.Branch, styleDim), styled(paths.Contract(r.Path), styleDim)},
 		})
 	}
 	switch {
@@ -124,6 +136,58 @@ func (m *pickerModel) fill() {
 		m.tb.empty = "No match."
 	}
 	m.tb.setRows(rows)
+}
+
+// startShown returns what the chosen repo at path would start from in mode, ""
+// for the default.
+func (m *pickerModel) startShown(path, mode string) string {
+	mem, ok := m.starts[path]
+	if !ok {
+		if mem, ok = m.had[path]; !ok {
+			return ""
+		}
+		core.SetMode(&mem, mode)
+	}
+	return startFrom(mem)
+}
+
+// choose selects the repo at path in mode. A base or ref chosen here goes with
+// it, unless it is not a branch and the repo is to be changed.
+func (m *pickerModel) choose(path, mode string) tea.Cmd {
+	m.chosen[path] = mode
+	var note string
+	if mem, ok := m.starts[path]; ok {
+		note = core.SetMode(&mem, mode)
+		m.starts[path] = mem
+	}
+	m.fill()
+	if note != "" {
+		return flash(note)
+	}
+	return nil
+}
+
+// member returns the repo at path as the member it would be in its mode, active
+// when it is not chosen.
+func (m *pickerModel) member(path string) manifest.Member {
+	name := m.had[path].Name
+	if name == "" {
+		name = manifest.Slugify(filepath.Base(path))
+	}
+	mode := m.chosen[path]
+	if mode == "" {
+		mode = manifest.ModeActive
+	}
+	return manifest.Member{Name: name, Source: path, Mode: mode}
+}
+
+// picked records the base or ref chosen for the repo the branch picker was open
+// for, which selects it.
+func (m *pickerModel) picked(t branchPickedMsg) {
+	mem := m.member(m.picking)
+	setStartFrom(&mem, t.pick.name)
+	m.chosen[m.picking], m.starts[m.picking] = mem.Mode, mem
+	m.fill()
 }
 
 // addItem appends a repo unless it is already listed.
@@ -167,6 +231,11 @@ func (m *pickerModel) Update(msg tea.Msg) (screen, tea.Cmd) {
 		m.fill()
 		m.tb.restore(t.repo.Path)
 		return m, flash("added " + t.repo.Name)
+	case branchPickedMsg:
+		if t.owner == m {
+			m.picked(t)
+		}
+		return m, nil
 	case tea.KeyMsg:
 		return m.updateKeys(t)
 	}
@@ -194,20 +263,24 @@ func (m *pickerModel) updateKeys(k tea.KeyMsg) (screen, tea.Cmd) {
 		if has {
 			if _, on := m.chosen[cur.id]; on {
 				delete(m.chosen, cur.id)
-			} else {
-				m.chosen[cur.id] = manifest.ModeActive
+				delete(m.starts, cur.id)
+				m.fill()
+				return m, nil
 			}
-			m.fill()
+			return m, m.choose(cur.id, manifest.ModeActive)
 		}
 	case "a":
 		if has {
-			m.chosen[cur.id] = manifest.ModeActive
-			m.fill()
+			return m, m.choose(cur.id, manifest.ModeActive)
 		}
 	case "r":
 		if has {
-			m.chosen[cur.id] = manifest.ModeReference
-			m.fill()
+			return m, m.choose(cur.id, manifest.ModeReference)
+		}
+	case "b":
+		if has {
+			m.picking = cur.id
+			return m, push(m, newStartPicker(m, m.e, m.member(cur.id)))
 		}
 	}
 	return m, nil
@@ -218,7 +291,12 @@ func (m *pickerModel) selection() []pickSel {
 	var out []pickSel
 	for _, r := range m.items {
 		if mode, ok := m.chosen[r.Path]; ok {
-			out = append(out, pickSel{Repo: r, Mode: mode})
+			sel := pickSel{Repo: r, Mode: mode}
+			if mem, ok := m.starts[r.Path]; ok {
+				start := startFrom(mem)
+				sel.Start = &start
+			}
+			out = append(out, sel)
 		}
 	}
 	return out
