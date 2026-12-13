@@ -287,8 +287,9 @@ func sessionErr(s *Session, total int, err error) error {
 type RemoveOptions struct {
 	// Force removes the member even if it has unsaved work.
 	Force bool
-	// DeleteBranch deletes the member's branches whose work has been merged.
-	DeleteBranch bool
+	// KeepMerged keeps the member's branches whose work has been merged, which
+	// are otherwise deleted.
+	KeepMerged bool
 }
 
 // RemoveMember removes a member's worktree from every session and drops it
@@ -316,7 +317,7 @@ func (c *Core) RemoveMember(p *Package, name string, opts RemoveOptions) (Delete
 	}
 	var steps []apply.Step
 	for _, s := range sessions {
-		ss, err := c.removeMemberSteps(s, target, DeleteOptions{Force: opts.Force, DeleteBranches: opts.DeleteBranch}, &res)
+		ss, err := c.removeMemberSteps(s, target, DeleteOptions{Force: opts.Force, KeepMerged: opts.KeepMerged}, &res)
 		if err != nil {
 			return res, err
 		}

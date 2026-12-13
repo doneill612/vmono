@@ -467,7 +467,7 @@ func (m *sessionsModel) startDelete(session string) tea.Cmd {
 			return newProgress(m.e, operation{
 				title: "Delete " + m.name + "/" + session,
 				run: func(_, _ bool) error {
-					_, err := c.DeleteSession(s, core.DeleteOptions{Force: force, DeleteBranches: deleteBranches})
+					_, err := c.DeleteSession(s, core.DeleteOptions{Force: force, KeepMerged: !deleteBranches})
 					return err
 				},
 				reveal: true,

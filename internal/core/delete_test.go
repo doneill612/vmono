@@ -42,9 +42,9 @@ func TestRemovingASessionDeletesBranchesWithNothingOnThem(t *testing.T) {
 		t.Errorf("alpha = %+v", m)
 	}
 	if m := fate(t, c, s, "beta"); m.Fate != BranchMerged {
-		t.Errorf("beta's branch was there before, so it goes only when asked: %+v", m)
+		t.Errorf("beta's branch was there before, so it counts as merged: %+v", m)
 	}
-	res, err := c.DeleteSession(s, DeleteOptions{})
+	res, err := c.DeleteSession(s, DeleteOptions{KeepMerged: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestRemovingASessionKeepsItsCommits(t *testing.T) {
 	if m := fate(t, c, s, "alpha"); m.Unsafe() || m.Fate != BranchKept || !strings.Contains(m.Reason, "1 commit not merged, on no remote") {
 		t.Errorf("alpha = %+v", m)
 	}
-	res, err := c.DeleteSession(s, DeleteOptions{DeleteBranches: true, Force: true})
+	res, err := c.DeleteSession(s, DeleteOptions{Force: true})
 	if err != nil || len(res.BranchesKept) != 1 || len(res.BranchesDeleted) != 0 {
 		t.Fatalf("result = %+v, %v", res, err)
 	}
@@ -78,9 +78,9 @@ func TestRemovingASessionKeepsItsCommits(t *testing.T) {
 	}
 }
 
-func TestMergedBranchesGoOnlyWhenAsked(t *testing.T) {
+func TestMergedBranchesGoUnlessKept(t *testing.T) {
 	for _, how := range []string{MergedCommit, MergedSquash, MergedRebase} {
-		for _, ask := range []bool{false, true} {
+		for _, keep := range []bool{false, true} {
 			c, env := newCore(t)
 			s, srcs := workSession(t, c, env, "alpha")
 			a := srcs["alpha"]
@@ -96,12 +96,12 @@ func TestMergedBranchesGoOnlyWhenAsked(t *testing.T) {
 			if m := fate(t, c, s, "alpha"); m.Fate != BranchMerged || m.Reason != "merged ("+how+") into origin/main" || m.Unsafe() {
 				t.Errorf("%s: %+v", how, m)
 			}
-			res, err := c.DeleteSession(s, DeleteOptions{DeleteBranches: ask})
+			res, err := c.DeleteSession(s, DeleteOptions{KeepMerged: keep})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if gitx.BranchExists(a, s.S.Branch) == ask {
-				t.Errorf("%s, asked=%v: %+v", how, ask, res)
+			if gitx.BranchExists(a, s.S.Branch) != keep {
+				t.Errorf("%s, keep=%v: %+v", how, keep, res)
 			}
 		}
 	}
@@ -121,7 +121,7 @@ func TestBranchesThatCannotBeToldMergedAreKept(t *testing.T) {
 	if m.Fate != BranchKept || !strings.Contains(m.Reason, "was deleted") {
 		t.Errorf("alpha = %+v", m)
 	}
-	if _, err := c.DeleteSession(s, DeleteOptions{DeleteBranches: true, Force: true}); err != nil || !gitx.BranchExists(a, s.S.Branch) {
+	if _, err := c.DeleteSession(s, DeleteOptions{Force: true}); err != nil || !gitx.BranchExists(a, s.S.Branch) {
 		t.Errorf("a late commit must survive: %v", err)
 	}
 }

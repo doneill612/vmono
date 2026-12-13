@@ -493,7 +493,7 @@ func TestDeleteRefusesLostWorkThenForce(t *testing.T) {
 		t.Fatal("refused delete must leave the package intact")
 	}
 
-	res, err := c.Delete(p, DeleteOptions{Force: true, DeleteBranches: true})
+	res, err := c.Delete(p, DeleteOptions{Force: true})
 	if err != nil {
 		t.Fatal(err)
 	}

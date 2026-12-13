@@ -45,7 +45,7 @@ const (
 	// BranchEmpty: vmono made it, nothing was committed to it, and it is on no
 	// remote, so it goes along.
 	BranchEmpty = "empty"
-	// BranchMerged: its work has been merged, so it goes when asked.
+	// BranchMerged: its work has been merged, so it goes unless kept.
 	BranchMerged = "merged"
 	// BranchKept: it holds work that is not recognizably merged, so it stays.
 	BranchKept = "kept"
@@ -248,10 +248,11 @@ type DeleteOptions struct {
 	// Force deletes even when members have dirty files, untracked files or
 	// commits on no branch, or a directory that cannot be inspected.
 	Force bool
-	// DeleteBranches deletes the members' branches whose work has been merged.
-	// Others are always kept, even with Force, but for the ones vmono made that
-	// nothing was committed to, which always go.
-	DeleteBranches bool
+	// KeepMerged keeps the members' branches whose work has been merged, which
+	// are otherwise deleted. Branches with unmerged work are always kept, even
+	// with Force, and the ones vmono made that nothing was committed to always
+	// go.
+	KeepMerged bool
 	// keepBranches keeps every branch, for a worktree that is about to be put
 	// back.
 	keepBranches bool
@@ -342,8 +343,8 @@ func labelSteps(steps []apply.Step, session string) {
 // DeleteSession tears one session down: it checks every member for lost work
 // (returning a *RefusedError unless forced), runs the pre_remove hook, which may
 // veto it, removes each worktree and prunes its source, deletes branches with
-// nothing on them and optionally merged ones, then removes the session
-// directory. Source repos' working trees and checked-out branches
+// nothing on them and, unless opts keeps them, merged ones, then removes the
+// session directory. Source repos' working trees and checked-out branches
 // are never touched, and the package and its other sessions are left alone.
 func (c *Core) DeleteSession(s *Session, opts DeleteOptions) (DeleteResult, error) {
 	var res DeleteResult
@@ -373,8 +374,8 @@ func (c *Core) DeleteSession(s *Session, opts DeleteOptions) (DeleteResult, erro
 // Delete tears a package down, every session first: it checks every member
 // of every session for lost work (returning a *RefusedError unless forced),
 // removes the worktrees, those of a leftover init workspace included,
-// deletes branches with nothing on them and optionally merged ones, then removes
-// the package directory and index entry.
+// deletes branches with nothing on them and, unless opts keeps them, merged
+// ones, then removes the package directory and index entry.
 func (c *Core) Delete(p *Package, opts DeleteOptions) (DeleteResult, error) {
 	var res DeleteResult
 	if err := checkNotInside(p.Dir); err != nil {
@@ -469,7 +470,7 @@ func (c *Core) removeMemberSteps(s *Session, mem manifest.Member, opts DeleteOpt
 			return nil
 		}
 		o := BranchOutcome{Session: s.Name, Member: mem.Name, Branch: branch, Reason: reason}
-		if fate == BranchEmpty || fate == BranchMerged && opts.DeleteBranches {
+		if fate == BranchEmpty || fate == BranchMerged && !opts.KeepMerged {
 			err := gitx.DeleteBranch(src, branch, true)
 			if err == nil {
 				res.BranchesDeleted = append(res.BranchesDeleted, o)

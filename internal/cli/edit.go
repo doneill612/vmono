@@ -313,7 +313,7 @@ func newRmCmd() *cobra.Command {
 			var res core.DeleteResult
 			err = withEvents(cmd.ErrOrStderr(), c, func() error {
 				var rerr error
-				res, rerr = c.RemoveMember(p, rest[0], core.RemoveOptions{Force: force, DeleteBranch: deleteBranch})
+				res, rerr = c.RemoveMember(p, rest[0], core.RemoveOptions{Force: force, KeepMerged: !deleteBranch})
 				return rerr
 			})
 			if err != nil {

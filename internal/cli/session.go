@@ -412,7 +412,7 @@ prefix with --track, or with --reuse-branch for one that was never pushed.
 			var res core.DeleteResult
 			err = withEvents(cmd.ErrOrStderr(), c, func() error {
 				var derr error
-				res, derr = c.DeleteSession(s, core.DeleteOptions{Force: force, DeleteBranches: deleteBranches})
+				res, derr = c.DeleteSession(s, core.DeleteOptions{Force: force, KeepMerged: !deleteBranches})
 				return derr
 			})
 			if err != nil {
