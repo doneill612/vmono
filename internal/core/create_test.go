@@ -69,6 +69,9 @@ func TestCreateSessionNamesBranches(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if got := gitx.CurrentBranch(s.Dir); got != tc.alpha {
+			t.Errorf("%s: the session repo is on %q, want %q", name, got, tc.alpha)
+		}
 		for member, want := range map[string]string{"alpha": tc.alpha, "beta": tc.beta} {
 			if got := gitx.CurrentBranch(filepath.Join(s.Dir, member)); got != want || loaded.BranchFor(member) != want || !loaded.S.Members[member].Created {
 				t.Errorf("%s: %s is on %q, recorded %q %+v; want %q", name, member, got, loaded.BranchFor(member), loaded.S.Members[member], want)

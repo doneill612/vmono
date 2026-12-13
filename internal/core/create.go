@@ -553,6 +553,9 @@ func (c *Core) createPackage(m *manifest.Manifest, message string) (*Package, er
 // hook. If any step fails,
 // every step already done is undone and the error names the failing member.
 //
+// The session repo is on the session's branch, so that whatever shows a
+// directory's branch, such as herdr, shows the one the work is on.
+//
 // The session repo always gets an initial commit, even with auto_commit off,
 // because OpenCode identifies a project by it: that is what makes each
 // session its own project.
@@ -655,7 +658,7 @@ func (c *Core) CreateSession(p *Package, name string, opts SessionOptions) (*Ses
 			if err := os.Mkdir(dir, 0o755); err != nil {
 				return err
 			}
-			if err := gitx.Init(dir, "main"); err != nil {
+			if err := gitx.Init(dir, ms.Branch); err != nil {
 				return err
 			}
 			return manifest.SaveSession(dir, ms)

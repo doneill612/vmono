@@ -151,6 +151,9 @@ func TestMigrateTurnsLegacyPackageIntoPackageWithOneSession(t *testing.T) {
 	if s.S.Branch != "vmono/old" {
 		t.Errorf("the migrated session must keep the legacy branch, got %q", s.S.Branch)
 	}
+	if br := gitx.CurrentBranch(s.Dir); br != "vmono/old" {
+		t.Errorf("the session repo is on %q", br)
+	}
 	if br := gitx.CurrentBranch(filepath.Join(s.Dir, "alpha")); br != "vmono/old" {
 		t.Errorf("alpha branch = %q", br)
 	}
