@@ -184,17 +184,29 @@ func (m *setupModel) Title() string {
 // Crumb implements screen.
 func (m *setupModel) Crumb() string { return strings.ToLower(m.Title()) }
 
-// Hints implements screen.
+// Hints implements screen. They follow the focus, so each key is offered only
+// where it does something: tab completes in the two path fields, ctrl+o
+// switches what a failure does in a hook's field, and space switches
+// auto-update on the switch. Enter moves on from the source root and saves
+// everywhere else; esc quits on first run and cancels when reconfiguring.
 func (m *setupModel) Hints() []hint {
-	esc := "Quit"
-	if m.reconfig {
-		esc = "Cancel"
+	enter, esc := "Save", "Cancel"
+	if !m.reconfig {
+		enter, esc = "Continue", "Quit"
 	}
-	hs := []hint{{"tab", "Complete path"}, {"↑/↓", "Switch field"}, {"enter", "Continue / save"}, {"esc", esc}}
-	if m.reconfig {
-		hs = append(hs, hint{"ctrl+o", "Hook: warn/abort on failure"}, hint{"space", "Switch auto-update"})
+	if m.focus == 0 {
+		enter = "Next field"
 	}
-	return hs
+	var hs []hint
+	switch {
+	case m.focus < 2:
+		hs = append(hs, hint{"tab", "Complete path"})
+	case m.onHook():
+		hs = append(hs, hint{"ctrl+o", "Warn/abort on failure"})
+	case m.onSwitch():
+		hs = append(hs, hint{"space", "Switch auto-update"})
+	}
+	return append(hs, hint{"↑/↓", "Switch field"}, hint{"enter", enter}, hint{"esc", esc})
 }
 
 // Update implements screen.
