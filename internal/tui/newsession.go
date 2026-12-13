@@ -270,7 +270,7 @@ func (m *sessionPrompt) openPicker() (screen, tea.Cmd) {
 	if ref := m.focusedRef(); ref != "" {
 		target = pickTarget{member: ref, reference: true}
 	}
-	picker := newBranchPicker(m, m.e.core, p, target)
+	picker := newBranchPicker(m, m.e.core, p.M.Members, target)
 	if !target.reference {
 		picker.exclude = m.branch()
 		// A member's base only needs choosing when following build on would

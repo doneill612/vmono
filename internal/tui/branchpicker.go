@@ -13,6 +13,7 @@ import (
 	"github.com/sahilm/fuzzy"
 
 	"github.com/doneill612/vmono/internal/core"
+	"github.com/doneill612/vmono/internal/manifest"
 )
 
 // Messages of the branch picker.
@@ -28,7 +29,7 @@ type (
 	// picker: a branch, or base for the member's own base, or neither for the
 	// row that chooses nothing.
 	branchPickedMsg struct {
-		owner  *sessionPrompt
+		owner  any
 		target pickTarget
 		pick   pickedBranch
 		base   bool
@@ -104,7 +105,8 @@ func (ch branchChoice) marker() string {
 }
 
 // branchPicker is the dialog that chooses a branch for a new session to build
-// its branches on, or to check a reference member out at. It lists the members'
+// its branches on, or to check a reference member out at, and in the package
+// editor what a member starts from. It lists the members'
 // local branches and those on their remotes, a remote one in its own colour and
 // under its remote's name. A branch is one row, saying which members have it. A
 // local row says how far it is from the remote's when they differ. Names most
@@ -113,15 +115,22 @@ func (ch branchChoice) marker() string {
 // member that cannot be fetched or listed is named in a notice and never blocks
 // a choice.
 type branchPicker struct {
-	owner  *sessionPrompt
+	// owner is the screen the choice is reported to.
+	owner  any
 	target pickTarget
 	// exclude is a branch that cannot be chosen: the session's own, when the
 	// choice is what to build on.
 	exclude string
 	// base, when set, offers the member's base, which it names, as a choice.
-	base    string
+	base string
+	// title and none, when set, replace the dialog's title and the label of the
+	// row that chooses nothing.
+	title, none string
+	// typed offers a query that matches no branch as it is, for a tag or a
+	// commit.
+	typed   bool
 	c       *core.Core
-	p       *core.Package
+	members []manifest.Member
 	in      textinput.Model
 	spin    spinner.Model
 	all     []branchChoice
@@ -135,12 +144,12 @@ type branchPicker struct {
 	closing bool
 }
 
-// newBranchPicker builds the picker for a new session of p.
-func newBranchPicker(owner *sessionPrompt, c *core.Core, p *core.Package, target pickTarget) *branchPicker {
+// newBranchPicker builds the picker over the branches of members.
+func newBranchPicker(owner any, c *core.Core, members []manifest.Member, target pickTarget) *branchPicker {
 	in := newTextInput()
 	in.Prompt = "› "
 	in.CharLimit = 200
-	return &branchPicker{owner: owner, target: target, c: c, p: p, in: in, spin: newSpinner()}
+	return &branchPicker{owner: owner, target: target, c: c, members: members, in: in, spin: newSpinner()}
 }
 
 // modal implements modalScreen.
@@ -157,13 +166,15 @@ func (m *branchPicker) Init() tea.Cmd {
 // load lists the branches, after a fetch when asked, off the UI goroutine.
 func (m *branchPicker) load(fetch bool) tea.Cmd {
 	return func() tea.Msg {
-		return branchListMsg{owner: m, list: m.c.ListBranches(m.p, m.target.member, fetch), fetched: fetch}
+		return branchListMsg{owner: m, list: m.c.ListMemberBranches(m.members, m.target.member, fetch), fetched: fetch}
 	}
 }
 
 // Title implements screen.
 func (m *branchPicker) Title() string {
 	switch {
+	case m.title != "":
+		return m.title
 	case m.target.reference:
 		return "branch for " + m.target.member
 	case m.target.member != "":
@@ -292,6 +303,9 @@ func (m *branchPicker) refilter() {
 	m.shown = nil
 	for _, match := range fuzzy.Find(q, hay) {
 		m.shown = append(m.shown, rows[match.Index])
+	}
+	if len(m.shown) == 0 && m.typed {
+		m.shown = []branchChoice{{pickedBranch: pickedBranch{name: q, ref: q}}}
 	}
 }
 
@@ -422,6 +436,8 @@ func (m *branchPicker) View(w, h int) string {
 		label := ch.name
 		switch {
 		case label != "":
+		case m.none != "":
+			label = m.none
 		case ch.base:
 			label = "its base: " + m.base
 		case m.target.reference:

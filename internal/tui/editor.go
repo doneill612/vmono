@@ -189,7 +189,7 @@ func (m *editorModel) Hints() []hint {
 	case m.focus == fieldHarness:
 		hs = append(hs, hint{"←/→", "Choose harness"})
 	case m.focus == fieldMembers:
-		hs = append(hs, hint{"a", "Add/change repos"}, hint{"x", "Remove"}, hint{"m", "Active/read-only"}, hint{"r", "Role"}, hint{"c", "Setup/teardown"})
+		hs = append(hs, hint{"a", "Add/change repos"}, hint{"x", "Remove"}, hint{"m", "Active/read-only"}, hint{"b", "Base/ref"}, hint{"r", "Role"}, hint{"c", "Setup/teardown"})
 	}
 	return hs
 }
@@ -233,6 +233,11 @@ func (m *editorModel) Update(msg tea.Msg) (screen, tea.Cmd) {
 		return m, nil
 	case editedTextMsg:
 		return m.finishExternal(t)
+	case branchPickedMsg:
+		if t.owner == m {
+			m.picked(t)
+		}
+		return m, nil
 	case tea.KeyMsg:
 		return m.key(t)
 	}
@@ -322,6 +327,10 @@ func (m *editorModel) keyMembers(k tea.KeyMsg) (screen, tea.Cmd) {
 				return m, flash(note)
 			}
 		}
+	case "b":
+		if m.cursor < len(m.members) {
+			return m, push(m, m.startPicker(m.members[m.cursor]))
+		}
 	case "r":
 		if m.cursor < len(m.members) {
 			m.role.SetValue(m.members[m.cursor].Role)
@@ -352,6 +361,35 @@ func (m *editorModel) setMode(mem *manifest.Member, mode string) (note string) {
 		return ""
 	}
 	return core.SetMode(mem, mode)
+}
+
+// startPicker opens the branches of one member, to choose its base, or its ref
+// when it is read-only.
+func (m *editorModel) startPicker(mem manifest.Member) *branchPicker {
+	reference := mem.Mode == manifest.ModeReference
+	p := newBranchPicker(m, m.e.core, []manifest.Member{mem}, pickTarget{member: mem.Name, reference: reference})
+	p.title, p.none, p.typed = "base for "+mem.Name, "default: origin/HEAD", reference
+	if reference {
+		p.title = "ref for " + mem.Name
+	}
+	return p
+}
+
+// picked records the base or ref chosen for a member. It is then what a change
+// of mode carries over, in place of what the member had before the last one.
+func (m *editorModel) picked(t branchPickedMsg) {
+	for i := range m.members {
+		mem := &m.members[i]
+		if mem.Name != t.target.member {
+			continue
+		}
+		if t.target.reference {
+			mem.Ref = t.pick.name
+		} else {
+			mem.Base = t.pick.name
+		}
+		delete(m.left, mem.Name)
+	}
 }
 
 // keyRole handles keys while editing a member's role.
@@ -695,12 +733,25 @@ func (m *editorModel) View(w, h int) string {
 		if role == "" {
 			role = styleDim.Render("(no role)")
 		}
-		b.WriteString(fmt.Sprintf("%s%-16s %s  %s\n", cursor, truncate(mem.Name, 16), styleDim.Render(mode), truncate(role, max(boxW-33-lipgloss.Width(commandsTag(mem)), 8))+commandsTag(mem)))
+		tags := startTag(mem) + commandsTag(mem)
+		b.WriteString(fmt.Sprintf("%s%-16s %s  %s\n", cursor, truncate(mem.Name, 16), styleDim.Render(mode), truncate(role, max(boxW-33-lipgloss.Width(tags), 8))+tags))
 	}
 	if m.roleEdit {
 		b.WriteString(" " + m.role.View() + "\n")
 	}
 	return b.String()
+}
+
+// startTag says what a member starts from when that is not the default.
+func startTag(mem manifest.Member) string {
+	start := mem.Base
+	if mem.Mode == manifest.ModeReference {
+		start = mem.Ref
+	}
+	if start == "" || start == "origin/HEAD" {
+		return ""
+	}
+	return styleDim.Render("  · on " + truncate(start, 28))
 }
 
 // commandsTag marks a member that has setup or teardown commands.
