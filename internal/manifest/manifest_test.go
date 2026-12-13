@@ -168,6 +168,27 @@ func TestDiff(t *testing.T) {
 	}
 }
 
+// TestDiffRetarget covers a change of base or ref, which must not remove the
+// member.
+func TestDiffRetarget(t *testing.T) {
+	oldM := sample()
+	newM := sample()
+	newM.Members[0].Base = "origin/next"
+	newM.Members[0].Role = "changed"
+	newM.Members[1].Ref = "v2"
+	p := Diff(oldM, newM)
+	if len(p.Retarget) != 2 || len(p.Update) != 1 || len(p.Removals()) != 0 || len(p.Add) != 0 || p.Empty() {
+		t.Errorf("retarget wrong: %+v", p)
+	}
+
+	switched := sample()
+	switched.Members[0].Mode, switched.Members[0].Base, switched.Members[0].Ref = ModeReference, "", "origin/next"
+	p = Diff(oldM, switched)
+	if len(p.Switch) != 1 || len(p.Retarget) != 0 {
+		t.Errorf("a mode change is not a retarget: %+v", p)
+	}
+}
+
 func TestSlugifyAndRecentNotes(t *testing.T) {
 	if got := Slugify("My_Repo.v2"); got != "my-repo-v2" {
 		t.Errorf("Slugify = %q", got)

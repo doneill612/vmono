@@ -183,7 +183,7 @@ func TestBaseBranch(t *testing.T) {
 		"origin/main": "main", "origin/release/1.0": "release/1.0", "main": "main",
 		"origin/HEAD": "", "HEAD": "", "": "", "upstream/HEAD": "",
 	} {
-		if got := BaseBranch(Member{Base: base}); got != want {
+		if got := BaseBranch(base); got != want {
 			t.Errorf("base %q: got %q, want %q", base, got, want)
 		}
 	}
@@ -192,7 +192,7 @@ func TestBaseBranch(t *testing.T) {
 func TestSessionMembersRoundTrip(t *testing.T) {
 	s := sampleSession()
 	s.SetMember("sdk", SessionMember{Branch: s.Branch, Created: true})
-	s.SetMember("api", SessionMember{Branch: "feat/x", From: "feat/parent", BaseTip: "abc123"})
+	s.SetMember("api", SessionMember{Branch: "feat/x", Base: "origin/next", From: "feat/parent", BaseTip: "abc123"})
 	s.SetMember("web", SessionMember{Branch: s.Branch})
 	s.SetMember("lib", SessionMember{Ref: "feat/z", BaseTip: "def456"})
 	body := string(EncodeSession(s))
@@ -206,7 +206,7 @@ func TestSessionMembersRoundTrip(t *testing.T) {
 	if got.Schema != SessionSchemaVersion || len(got.Members) != 3 {
 		t.Errorf("schema = %d, members = %+v", got.Schema, got.Members)
 	}
-	if got.Members["api"] != (SessionMember{Branch: "feat/x", From: "feat/parent", BaseTip: "abc123"}) || got.Members["sdk"] != (SessionMember{Created: true}) {
+	if got.Members["api"] != (SessionMember{Branch: "feat/x", Base: "origin/next", From: "feat/parent", BaseTip: "abc123"}) || got.Members["sdk"] != (SessionMember{Created: true}) {
 		t.Errorf("members = %+v", got.Members)
 	}
 	if got.BranchFor("api") != "feat/x" || got.BranchFor("sdk") != s.Branch || got.BranchFor("unlisted") != s.Branch {

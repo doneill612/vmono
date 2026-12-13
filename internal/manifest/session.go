@@ -59,11 +59,16 @@ type SessionMember struct {
 	// Created is true when vmono made the branch, so that one nothing was
 	// committed to can be deleted along with the session.
 	Created bool `toml:"created,omitempty"`
+	// Base is what the member's work merges into in place of the package's base,
+	// kept so that the session stays on the base it was started from when the
+	// package's changes.
+	Base string `toml:"base,omitempty"`
 	// From is the branch or ref the member's branch is built on in place of
 	// the member's base, for work stacked on work that has not merged.
 	From string `toml:"from,omitempty"`
 	// Ref is the branch or ref a reference member is checked out at in place of
-	// the package's, for work that depends on work that has not merged.
+	// the package's, for work that depends on work that has not merged, or to
+	// keep the session where it was when the package's ref changes.
 	Ref string `toml:"ref,omitempty"`
 	// BaseTip is the commit of From the branch was last built on, or of Ref that
 	// was last checked out. When From goes away it says where the member's own
@@ -78,6 +83,15 @@ func (s *Session) BranchFor(member string) string {
 		return b
 	}
 	return s.Branch
+}
+
+// BaseFor returns the base the named active member's work merges into in the
+// session.
+func (s *Session) BaseFor(mem Member) string {
+	if b := s.Members[mem.Name].Base; b != "" {
+		return b
+	}
+	return mem.Base
 }
 
 // RefFor returns the ref the reference member is checked out at in the session.
@@ -104,11 +118,11 @@ func (s *Session) SetMember(member string, m SessionMember) {
 	s.Members[member] = m
 }
 
-// BaseBranch returns the branch a member's base names: "origin/main" is
+// BaseBranch returns the branch a base names: "origin/main" is
 // "main", "origin/release/1.0" is "release/1.0", and a bare "main" is "main".
 // It returns "" when the base names no branch ("origin/HEAD", "HEAD", unset).
-func BaseBranch(mem Member) string {
-	base := strings.TrimSpace(mem.Base)
+func BaseBranch(base string) string {
+	base = strings.TrimSpace(base)
 	if base == "" || base == "HEAD" || base == "origin/HEAD" {
 		return ""
 	}
@@ -180,7 +194,7 @@ func (s *Session) Validate() error {
 		if err := validateBranch(m.Branch); err != nil {
 			return fmt.Errorf("session %s: branch of %s: %w", s.Name, member, err)
 		}
-		for field, ref := range map[string]string{"from": m.From, "ref": m.Ref} {
+		for field, ref := range map[string]string{"base": m.Base, "from": m.From, "ref": m.Ref} {
 			if strings.HasPrefix(ref, "-") || strings.ContainsAny(ref, " \t\r\n") {
 				return fmt.Errorf("session %s: %s of %s: %q is not a ref", s.Name, field, member, ref)
 			}
@@ -237,6 +251,9 @@ func EncodeSession(s *Session) []byte {
 		}
 		if m.Created {
 			b.WriteString("created = true\n")
+		}
+		if m.Base != "" {
+			fmt.Fprintf(&b, "base = %s\n", quote(m.Base))
 		}
 		if m.From != "" {
 			fmt.Fprintf(&b, "from = %s\n", quote(m.From))

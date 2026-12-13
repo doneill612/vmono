@@ -316,11 +316,19 @@ func TestApplyEditRejectsIdentityChangesAndReplacesSource(t *testing.T) {
 		t.Error("invalid manifest must be rejected")
 	}
 
-	// Pointing a member at a different base re-creates it on the same path.
+	// Pointing a member at a different base leaves its worktrees alone.
 	testutil.Git(t, a, "branch", "release", "origin/main")
 	e = edited(p)
 	e.Members[0].Base = "release"
 	plan, err := c.ApplyEdit(p, e, EditOptions{})
+	if err != nil || len(plan.Retarget) != 1 || len(plan.Remove) != 0 || len(plan.Add) != 0 {
+		t.Fatalf("retarget edit: %+v, %v", plan, err)
+	}
+
+	// Pointing it at a different repo re-creates it on the same path.
+	e = edited(p)
+	e.Members[0].Source, e.Members[0].Remote, e.Members[0].Base = env.NewSource(t, "beta"), "", ""
+	plan, err = c.ApplyEdit(p, e, EditOptions{})
 	if err != nil || len(plan.Remove) != 1 || len(plan.Add) != 1 {
 		t.Fatalf("replace edit: %+v, %v", plan, err)
 	}

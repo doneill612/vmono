@@ -118,7 +118,7 @@ func fromBranch(src, from string) string {
 // stands for and, when the session builds it on another, that one.
 func baseBranches(s *Session, mem manifest.Member, src string) []string {
 	var out []string
-	if b := baseBranchOf(src, mem); b != "" {
+	if b := baseBranchOf(src, mem.Base); b != "" {
 		out = append(out, b)
 	}
 	if from := s.S.Members[mem.Name].From; from != "" {
