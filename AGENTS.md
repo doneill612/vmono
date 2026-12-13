@@ -27,7 +27,7 @@ For one plugin test file, run `npm ci` once in `integrations/opencode`, then `no
 - **Never run the Go tests with `GIT_DIR` or other `GIT_*` repository variables set**, as under `git rebase --exec` or a git hook. `internal/testutil` isolates HOME and git config but not these, so the tests' git commands would write to this repository.
 - Integration tests use real git. `testutil.NewEnv(t)` isolates HOME, git config, vmono's config and state, and the working directory (vmono infers the target package from it); `Env.NewSource` makes a source clone with a bare remote.
 - Tests can't use `t.Parallel`, because that isolation is process-wide. Packages whose `TestMain` calls `testutil.Main` are instead sharded across processes. `-run`, `-v` or coverage flags turn sharding off, as does `VMTEST_SHARDS=1`.
-- A new `VMONO_*` environment variable must be added to the list `NewEnv` clears.
+- Tests must pass in a vmono session, a herdr pane or a tmux pane, which all export variables. `NewEnv` clears every `VMONO_*` and `HERDR_*` variable, `TMUX`, `TMUX_PANE` and `OPENCODE_CONFIG_DIR`. A test package that reads any of these without `NewEnv` calls `testutil.UnsetEnv` in its `TestMain`.
 - TUI tests drive the `App` without a terminal through the `driver` in `internal/tui/driver_test.go`.
 - CI runs on Linux, macOS and Windows. OS-specific code is split into `_unix.go` and `_windows.go` files, and `justfile` recipes that can't be written once have `[unix]` and `[windows]` versions.
 
