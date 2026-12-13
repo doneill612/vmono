@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"path/filepath"
 
 	"github.com/doneill612/vmono/internal/apply"
 	"github.com/doneill612/vmono/internal/gitx"
@@ -33,13 +34,65 @@ func (c *Core) SetBase(p *Package, member, ref string) error {
 	if ref == "" {
 		ref = defaultStart
 	}
+	setStart(mem, ref)
+	_, err := c.ApplyEdit(p, edited, EditOptions{})
+	return err
+}
+
+// SetStarts fills in what the members of a package still to be created start
+// from: all for every member that can start from it, which at least one must,
+// and byMember for individual ones, in place of all. An active member takes it
+// as its base and a reference member as its ref. Members without a name are
+// given the one CreatePackage would.
+func (c *Core) SetStarts(m *manifest.Manifest, all string, byMember map[string]string) error {
+	names := map[string]bool{}
+	for i := range m.Members {
+		mem := &m.Members[i]
+		if mem.Name == "" {
+			src, err := paths.Abs(mem.Source)
+			if err != nil {
+				return err
+			}
+			mem.Name = manifest.Slugify(filepath.Base(src))
+		}
+		names[mem.Name] = true
+	}
+	for name := range byMember {
+		if !names[name] {
+			return fmt.Errorf("%q is not a member of %s", name, m.Name)
+		}
+	}
+	var missed error
+	found := false
+	for i := range m.Members {
+		mem := &m.Members[i]
+		ref := byMember[mem.Name]
+		if ref == "" && all != "" {
+			try := *mem
+			setStart(&try, all)
+			if err := c.checkStart(try); err != nil {
+				missed = err
+				continue
+			}
+			ref, found = all, true
+		}
+		if ref != "" {
+			setStart(mem, ref)
+		}
+	}
+	if !found {
+		return missed
+	}
+	return nil
+}
+
+// setStart sets what the member starts from, as startOf reads it.
+func setStart(mem *manifest.Member, ref string) {
 	if mem.Mode == manifest.ModeReference {
 		mem.Ref = ref
 	} else {
 		mem.Base = ref
 	}
-	_, err := c.ApplyEdit(p, edited, EditOptions{})
-	return err
 }
 
 // checkStart verifies what a member about to be saved starts from: that it

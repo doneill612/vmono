@@ -1422,3 +1422,38 @@ func TestConversationsCommand(t *testing.T) {
 		t.Errorf("untracked: %q, %v", out, err)
 	}
 }
+
+func TestNewAndBaseSetWhatMembersStartFrom(t *testing.T) {
+	env := testutil.NewEnv(t)
+	a := env.NewSource(t, "alpha")
+	b := env.NewSource(t, "beta")
+	testutil.Git(t, a, "push", "--quiet", "origin", "main:next")
+	testutil.Git(t, b, "tag", "v1")
+	manifest := func(out string) string {
+		data, err := os.ReadFile(filepath.Join(strings.TrimSpace(out), ".vmono", "manifest.toml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+
+	if _, _, err := run(t, "new", "p", "--active", a, "--base", "nope=main"); err == nil {
+		t.Error("an unknown member must be rejected")
+	}
+	if _, _, err := run(t, "new", "p", "--active", a, "--base", "nowhere"); err == nil {
+		t.Error("a ref no member has must be rejected")
+	}
+	out, _, err := run(t, "new", "p", "--active", a, "--ref", b, "--base", "origin/next", "--base", "beta=v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := manifest(out); !strings.Contains(got, `base   = "origin/next"`) || !strings.Contains(got, `ref    = "v1"`) {
+		t.Errorf("manifest = %s", got)
+	}
+	if _, _, err := run(t, "base", "p", "alpha", "origin/HEAD"); err != nil {
+		t.Fatal(err)
+	}
+	if got := manifest(out); !strings.Contains(got, `base   = "origin/HEAD"`) {
+		t.Errorf("manifest after base = %s", got)
+	}
+}

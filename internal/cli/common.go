@@ -134,7 +134,7 @@ func (f *sessionFlags) given() bool {
 func (f *sessionFlags) options() (core.SessionOptions, error) {
 	opts := core.SessionOptions{Prefix: f.prefix, Track: f.track, ReuseBranch: f.reuse}
 	var err error
-	opts.From, opts.FromByMember, err = parseFrom(f.from)
+	opts.From, opts.FromByMember, err = parseMemberRefs("--from", f.from)
 	return opts, err
 }
 
@@ -158,21 +158,21 @@ on the way in, or that resolved a conflict, cannot be told from work that was ne
 merged, so its branch is kept: check, then delete it with git branch -D in the source
 repo. What counts as merged is as of the last fetch.`
 
-// parseFrom splits the values of --from into the ref for every member and the
+// parseMemberRefs splits the values of flag, such as --from, into the ref for every member and the
 // refs for individual members. A value is MEMBER=REF when it has an "=" with a
 // member name before it, and otherwise a ref for every member.
-func parseFrom(vals []string) (all string, byMember map[string]string, err error) {
+func parseMemberRefs(flag string, vals []string) (all string, byMember map[string]string, err error) {
 	for _, v := range vals {
 		member, ref, ok := strings.Cut(v, "=")
 		if !ok {
 			if all != "" {
-				return "", nil, fmt.Errorf("--from names two refs for every member (%q and %q); use MEMBER=REF for one member", all, v)
+				return "", nil, fmt.Errorf("%s names two refs for every member (%q and %q); use MEMBER=REF for one member", flag, all, v)
 			}
 			all = v
 			continue
 		}
 		if member == "" || ref == "" {
-			return "", nil, fmt.Errorf("--from %q: expected MEMBER=REF", v)
+			return "", nil, fmt.Errorf("%s %q: expected MEMBER=REF", flag, v)
 		}
 		if byMember == nil {
 			byMember = map[string]string{}
