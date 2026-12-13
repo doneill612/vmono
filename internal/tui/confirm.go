@@ -26,7 +26,9 @@ type confirmModel struct {
 	noun  string
 	rows  []core.MemberSafety
 	typed textinput.Model
-	// deleteBranches is toggled with b and offered to the confirm callback.
+	// deleteBranches says whether merged branches are to be deleted. It starts
+	// on where branches are at stake, is toggled with b, and is offered to the
+	// confirm callback.
 	deleteBranches bool
 	showBranches   bool
 	// closing names the terminals vmono runs in that confirming closes.
@@ -44,7 +46,8 @@ func newConfirm(e *env, title, name string, rows []core.MemberSafety, showBranch
 	t.Prompt = "> "
 	t.CharLimit = 128
 	m := &confirmModel{e: e, title: title, name: name, noun: "package", rows: rows, typed: t,
-		showBranches: showBranches, onConfirm: onConfirm, onCancel: onCancel}
+		showBranches: showBranches, deleteBranches: showBranches,
+		onConfirm: onConfirm, onCancel: onCancel}
 	if !m.allClean() {
 		m.typed.Focus()
 	}
@@ -195,7 +198,7 @@ func (m *confirmModel) View(w, h int) string {
 		if m.deleteBranches {
 			box = "[x]"
 		}
-		b.WriteString(" " + box + " also delete the branches whose work has been merged\n\n")
+		b.WriteString(" " + box + " delete the branches whose work has been merged\n\n")
 	}
 	if len(m.closing) > 0 {
 		b.WriteString(" " + styleWarn.Render("This closes the "+strings.Join(m.closing, ", ")+", which you are in.") + "\n")

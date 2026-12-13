@@ -312,7 +312,7 @@ func TestUpdateRunsFromTheSessionsViewAndReturnsToIt(t *testing.T) {
 }
 
 // TestDeleteDialogSaysWhatBecomesOfTheBranch covers a branch that was
-// squash-merged, which is kept until the dialog is told to delete it.
+// squash-merged, which is deleted unless the dialog is told to keep it.
 func TestDeleteDialogSaysWhatBecomesOfTheBranch(t *testing.T) {
 	env := testutil.NewEnv(t)
 	srcs := seedWork(t, env, "alpha")
@@ -335,7 +335,9 @@ func TestDeleteDialogSaysWhatBecomesOfTheBranch(t *testing.T) {
 	d.key("P")
 	d.has("already squash-merged into origin/main")
 	d.key("esc", "ctrl+d")
-	d.has("work is kept: merged (squash) into origin/main")
+	d.has("work is deleted: merged (squash) into origin/main", "[x] delete the branches")
+	d.key("b")
+	d.has("work is kept: merged (squash)", "[ ] delete the branches")
 	d.key("b")
 	d.has("work is deleted: merged (squash)")
 	d.key("y")
