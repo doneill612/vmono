@@ -189,7 +189,7 @@ func (m *editorModel) Hints() []hint {
 	case m.focus == fieldHarness:
 		hs = append(hs, hint{"←/→", "Choose harness"})
 	case m.focus == fieldMembers:
-		hs = append(hs, hint{"a", "Add/change repos"}, hint{"x", "Remove"}, hint{"m", "Active/read-only"}, hint{"r", "Role"}, hint{"c", "Setup/teardown"})
+		hs = append(hs, hint{"a", "Add/change repos"}, hint{"x", "Remove"}, hint{"m", "Active/read-only"}, hint{"b", "Base/ref"}, hint{"r", "Role"}, hint{"c", "Setup/teardown"})
 	}
 	return hs
 }
@@ -233,6 +233,11 @@ func (m *editorModel) Update(msg tea.Msg) (screen, tea.Cmd) {
 		return m, nil
 	case editedTextMsg:
 		return m.finishExternal(t)
+	case branchPickedMsg:
+		if t.owner == m {
+			m.picked(t)
+		}
+		return m, nil
 	case tea.KeyMsg:
 		return m.key(t)
 	}
@@ -322,6 +327,10 @@ func (m *editorModel) keyMembers(k tea.KeyMsg) (screen, tea.Cmd) {
 				return m, flash(note)
 			}
 		}
+	case "b":
+		if m.cursor < len(m.members) {
+			return m, push(m, newStartPicker(m, m.e, m.members[m.cursor]))
+		}
 	case "r":
 		if m.cursor < len(m.members) {
 			m.role.SetValue(m.members[m.cursor].Role)
@@ -354,6 +363,31 @@ func (m *editorModel) setMode(mem *manifest.Member, mode string) (note string) {
 	return core.SetMode(mem, mode)
 }
 
+// newStartPicker builds the branch picker for owner over the branches of one
+// member, to choose its base, or its ref when it is read-only.
+func newStartPicker(owner any, e *env, mem manifest.Member) *branchPicker {
+	reference := mem.Mode == manifest.ModeReference
+	p := newBranchPicker(owner, e.core, []manifest.Member{mem}, pickTarget{member: mem.Name, reference: reference})
+	p.title, p.none, p.typed = "base for "+mem.Name, "default: origin/HEAD", reference
+	if reference {
+		p.title = "ref for " + mem.Name
+	}
+	return p
+}
+
+// picked records the base or ref chosen for a member. It is then what a change
+// of mode carries over, in place of what the member had before the last one.
+func (m *editorModel) picked(t branchPickedMsg) {
+	for i := range m.members {
+		mem := &m.members[i]
+		if mem.Name != t.target.member {
+			continue
+		}
+		setStartFrom(mem, t.pick.name)
+		delete(m.left, mem.Name)
+	}
+}
+
 // keyRole handles keys while editing a member's role.
 func (m *editorModel) keyRole(k tea.KeyMsg) (screen, tea.Cmd) {
 	switch k.String() {
@@ -374,14 +408,14 @@ func (m *editorModel) keyRole(k tea.KeyMsg) (screen, tea.Cmd) {
 
 // openPicker opens the repo picker preloaded with the current members.
 func (m *editorModel) openPicker() tea.Cmd {
-	initial := map[string]string{}
+	initial := map[string]manifest.Member{}
 	var extra []discover.Repo
 	for _, mem := range m.members {
 		src, err := paths.Abs(mem.Source)
 		if err != nil {
 			continue
 		}
-		initial[src] = mem.Mode
+		initial[src] = mem
 		extra = append(extra, discover.Repo{Name: filepath.Base(src), Path: src, Remote: mem.Remote})
 	}
 	return goTo(m, newPicker(m.e, initial, extra,
@@ -402,7 +436,12 @@ func (m *editorModel) applySelection(sel []pickSel) {
 			if !samePath(src, s.Repo.Path) {
 				continue
 			}
-			if note := m.setMode(&mem, s.Mode); note != "" {
+			note := m.setMode(&mem, s.Mode)
+			if s.Start != nil {
+				// What was chosen in the picker replaces what carried over.
+				setStartFrom(&mem, *s.Start)
+				delete(m.left, mem.Name)
+			} else if note != "" {
 				notes = append(notes, note)
 			}
 			next = append(next, mem)
@@ -426,7 +465,11 @@ func (m *editorModel) applySelection(sel []pickSel) {
 			name = fmt.Sprintf("%s-%d", base, i)
 		}
 		names[name] = true
-		next = append(next, manifest.Member{Name: name, Source: s.Repo.Path, Remote: s.Repo.Remote, Mode: s.Mode})
+		added := manifest.Member{Name: name, Source: s.Repo.Path, Remote: s.Repo.Remote, Mode: s.Mode}
+		if s.Start != nil {
+			setStartFrom(&added, *s.Start)
+		}
+		next = append(next, added)
 	}
 	m.members = next
 	m.note = strings.Join(notes, "; ")
@@ -695,12 +738,44 @@ func (m *editorModel) View(w, h int) string {
 		if role == "" {
 			role = styleDim.Render("(no role)")
 		}
-		b.WriteString(fmt.Sprintf("%s%-16s %s  %s\n", cursor, truncate(mem.Name, 16), styleDim.Render(mode), truncate(role, max(boxW-33-lipgloss.Width(commandsTag(mem)), 8))+commandsTag(mem)))
+		tags := startTag(mem) + commandsTag(mem)
+		b.WriteString(fmt.Sprintf("%s%-16s %s  %s\n", cursor, truncate(mem.Name, 16), styleDim.Render(mode), truncate(role, max(boxW-33-lipgloss.Width(tags), 8))+tags))
 	}
 	if m.roleEdit {
 		b.WriteString(" " + m.role.View() + "\n")
 	}
 	return b.String()
+}
+
+// startFrom returns what the member starts from, its base or, when it is
+// read-only, its ref, and "" for the default.
+func startFrom(mem manifest.Member) string {
+	start := mem.Base
+	if mem.Mode == manifest.ModeReference {
+		start = mem.Ref
+	}
+	if start == "origin/HEAD" {
+		return ""
+	}
+	return start
+}
+
+// setStartFrom sets what startFrom returns.
+func setStartFrom(mem *manifest.Member, start string) {
+	if mem.Mode == manifest.ModeReference {
+		mem.Ref = start
+	} else {
+		mem.Base = start
+	}
+}
+
+// startTag says what a member starts from when that is not the default.
+func startTag(mem manifest.Member) string {
+	start := startFrom(mem)
+	if start == "" {
+		return ""
+	}
+	return styleDim.Render("  · on " + truncate(start, 28))
 }
 
 // commandsTag marks a member that has setup or teardown commands.

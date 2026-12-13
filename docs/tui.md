@@ -37,7 +37,7 @@ None of which you have to use.
 | `→` | Drill into the sessions |
 | `o` / `l` | Open the most recently opened session with the default harness / pick a harness. A package with no sessions asks you to start one |
 | `d` | Describe |
-| `n` / `e` | New package / edit the selected one (applies to every session) |
+| `n` / `e` | New package / edit the selected one (applies to every session). In the editor, `b` on a member [chooses what it starts from](#what-members-start-from) |
 | `C` | [Clone the package](package-init.md#cloning-a-package): the new-package form filled in from it, with everything editable |
 | `i` | [Initialize the package](package-init.md): pick a harness to explore it and record an overview |
 | `v` | Review the commands an initialization suggested |
@@ -70,6 +70,10 @@ None of which you have to use.
 Members, repos and harnesses have menus too (`enter`), with the same keys where they apply. The members preview shows what each branch is built on, its commits, and how far it is published or how it merged; a session's preview sums what is left to push. Sorting is only in the palette (`sort by name`, `sort by opened`, …); choosing the same column again reverses it.
 
 Creating a package returns to the packages screen; start a session from there (`enter`, then `New session`, or `→` then `n`) when you want one.
+
+## What members start from
+
+In the package editor, `b` on a member, or on a repo while choosing them, opens the branch picker for it, to choose the [base](sessions.md#the-packages-base) of an active member or the ref of a `read-only` one. `default: origin/HEAD` puts back the remote's default branch, and a `read-only` member also takes a typed tag or commit. A member that starts somewhere else says so in its row, as in `on origin/develop`, or in the `base/ref` column while choosing repos, where `b` also selects the repo. Sessions that already exist keep what they were started from.
 
 ## The new session dialog
 

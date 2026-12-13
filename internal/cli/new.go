@@ -14,14 +14,15 @@ import (
 // names or paths. The package holds no worktrees; with --session it also
 // starts its first session.
 func newNewCmd() *cobra.Command {
-	var active, refs []string
+	var active, refs, bases []string
 	var purposeFile, contextFile, harness, session string
 	var flags sessionFlags
 	cmd := &cobra.Command{
-		Use:   "new <pkg> --active a,b [--ref c] [--purpose-file F] [--context-file F] [--harness H] [--session S [--prefix P] [--from REF] [--track]]",
+		Use:   "new <pkg> --active a,b [--ref c] [--base [MEMBER=]REF] [--purpose-file F] [--context-file F] [--harness H] [--session S [--prefix P] [--from REF] [--track]]",
 		Short: "Define a package, and optionally start its first session",
 		Example: `  vmono new payments --active api,web --ref contracts
-  vmono new payments --active api --session token-refresh --prefix feat`,
+  vmono new payments --active api --session token-refresh --prefix feat
+  vmono new payments --active api,web --base origin/next --base web=origin/main`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(active)+len(refs) == 0 {
@@ -31,6 +32,10 @@ func newNewCmd() *cobra.Command {
 				return errors.New("--prefix, --from, --track and --reuse-branch belong to a session: pass --session NAME, or use `vmono session new`")
 			}
 			opts, err := flags.options()
+			if err != nil {
+				return err
+			}
+			base, baseByMember, err := parseMemberRefs("--base", bases)
 			if err != nil {
 				return err
 			}
@@ -64,6 +69,9 @@ func newNewCmd() *cobra.Command {
 					m.Members = append(m.Members, manifest.Member{Source: r.Path, Mode: group.mode})
 				}
 			}
+			if err := c.SetStarts(m, base, baseByMember); err != nil {
+				return err
+			}
 			out := cmd.OutOrStdout()
 			var p *core.Package
 			var s *core.Session
@@ -94,6 +102,7 @@ func newNewCmd() *cobra.Command {
 	f := cmd.Flags()
 	f.StringSliceVar(&active, "active", nil, "repos to include as active members, which you change and push (names or paths, comma-separated)")
 	f.StringSliceVar(&refs, "ref", nil, "repos to include as read-only reference members, there to read (names or paths, comma-separated)")
+	f.StringArrayVar(&bases, "base", nil, "what members start from, in place of origin/HEAD: REF for every member that has it, or MEMBER=REF for one; an active member's new branches are built on it and merge into it, a read-only one is checked out at it (repeatable)")
 	f.StringVar(&purposeFile, "purpose-file", "", "file holding the package purpose (- for stdin)")
 	f.StringVar(&contextFile, "context-file", "", "file holding extra context (- for stdin)")
 	f.StringVar(&harness, "harness", "", "default harness for this package")

@@ -362,7 +362,7 @@ func preflightMembers(m *manifest.Manifest, branchFor func(member string) string
 			if !gitx.ValidBranchName(src, branch) {
 				return nil, fmt.Errorf("%s: %q is not a valid branch name", mem.Name, branch)
 			}
-			if branch == baseBranchOf(src, mem) {
+			if branch == baseBranchOf(src, mem.Base) {
 				return nil, fmt.Errorf("%s: %q is the branch its work merges into, so a session cannot work on it; choose another session name or --prefix", mem.Name, branch)
 			}
 			if at, err := gitx.BranchCheckedOutAt(src, branch); err != nil {
@@ -392,10 +392,10 @@ func preflightMembers(m *manifest.Manifest, branchFor func(member string) string
 	return existing, nil
 }
 
-// baseBranchOf returns the name of the branch mem's base stands for: the one
-// the base names, else the source's default branch.
-func baseBranchOf(src string, mem manifest.Member) string {
-	if b := manifest.BaseBranch(mem); b != "" {
+// baseBranchOf returns the name of the branch a base stands for: the one the
+// base names, else the source's default branch.
+func baseBranchOf(src, base string) string {
+	if b := manifest.BaseBranch(base); b != "" {
 		return b
 	}
 	return gitx.DefaultBranch(src)
@@ -502,6 +502,11 @@ func (c *Core) createPackage(m *manifest.Manifest, message string) (*Package, er
 	}
 	if err := checkDistinctSources(m, srcs); err != nil {
 		return nil, err
+	}
+	for _, mem := range m.Members {
+		if err := c.checkStart(mem); err != nil {
+			return nil, err
+		}
 	}
 	dir, err := c.PackageDir(m.Name)
 	if err != nil {

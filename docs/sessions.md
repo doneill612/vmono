@@ -36,6 +36,21 @@ For a reference member, `--from MEMBER=REF` is what it is checked out at in this
 
 A name is also refused if its branch is the one the work merges into, or if it already exists locally (without `--reuse-branch`; the TUI asks). Two packages that share a repo cannot have a session branch of the same name checked out at once; a prefix keeps them apart.
 
+## The package's base
+
+Each member of a package says what it starts from: an active member its **base**, which new branches are built on and merge into, and a reference member its **ref**, which it is checked out at. Both are `origin/HEAD`, the remote's default branch, unless you say otherwise. So a package whose work goes to a `develop` branch rather than `main` sets that once, and every new session starts there.
+
+| To set it | Do |
+| --- | --- |
+| When defining the package | `vmono new pkg --active api,web --base origin/develop`, with `--base MEMBER=REF` for one member; in the TUI, `b` on a repo while choosing them, or on a member in the package editor |
+| When adding a member | `vmono add pkg web --base origin/develop` |
+| Later | `vmono base pkg web origin/develop`, `b` in the package editor, or `vmono edit` |
+| Back to the default | `vmono base pkg web origin/HEAD` |
+
+A base has to be a branch, since work merges into it: `origin/develop` for the remote's, or a plain `develop` for [your local one](#what-a-new-branch-starts-from). A ref may also be a tag or a commit.
+
+**A change applies to sessions started afterwards.** Each session that already exists keeps what it was started from, and its worktrees are not touched: `update` and `push` go on measuring it against its old base. If that branch is merged and deleted, `update` moves the session to the package's base.
+
 ## What a new branch starts from
 
 Your local branches and the ones on the remote are often at different commits. Every new session fetches first, but a fetch only updates what is known of the remote, such as `origin/main`. It never moves a local branch such as `main`. So what a new branch starts from depends on which of the two is named.
@@ -116,6 +131,7 @@ Nothing is forced, and a branch is never pushed to the branch it is meant to mer
 | --- | --- |
 | Not pushed | Rebases your commits onto the base. Nobody else has them |
 | Pushed | Merges its remote copy and then the base, fast-forwarding where it can, so pushing again never needs force |
+| On a base the package has since changed | Keeps to the old one. Once that is merged and deleted, moves to the package's |
 | Built on another branch with `--from` | Follows that branch, local or remote as chosen; once it has merged, moves to the base, leaving its commits behind. A local branch that is only behind its remote copy does not count as merged |
 | Already merged | Leaves it alone |
 | Remote branch deleted | Skips it |

@@ -99,9 +99,15 @@ type MemberBranches struct {
 // true. A member that cannot be fetched or listed is reported rather than
 // failing the rest.
 func (c *Core) ListBranches(p *Package, member string, fetch bool) []MemberBranches {
+	return c.ListMemberBranches(p.M.Members, member, fetch)
+}
+
+// ListMemberBranches is ListBranches for members that need not be saved in a
+// package yet, as while one is being defined.
+func (c *Core) ListMemberBranches(members []manifest.Member, member string, fetch bool) []MemberBranches {
 	var out []MemberBranches
 	var srcs []string
-	for _, mem := range p.M.Members {
+	for _, mem := range members {
 		if (member == "" && mem.Mode != manifest.ModeActive) || (member != "" && mem.Name != member) {
 			continue
 		}

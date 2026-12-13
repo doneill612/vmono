@@ -90,8 +90,8 @@ func newEditCmd() *cobra.Command {
 				fprintf(out, "no changes\n")
 				return nil
 			}
-			fprintf(out, "applied: %d added, %d removed, %d switched, %d updated\n",
-				len(plan.Add), len(plan.Remove), len(plan.Switch), len(plan.Update))
+			fprintf(out, "applied: %d added, %d removed, %d switched, %d updated, %d retargeted\n",
+				len(plan.Add), len(plan.Remove), len(plan.Switch), len(plan.Update), len(plan.Retarget))
 			hintInit(out, p)
 			return nil
 		},

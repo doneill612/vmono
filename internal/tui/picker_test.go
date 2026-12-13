@@ -13,7 +13,7 @@ import (
 // must still show until the discovery scan reports back.
 func TestPickerShowsScanningAlongsideExistingMembers(t *testing.T) {
 	member := discover.Repo{Name: "alpha", Path: "/src/alpha"}
-	p := newPicker(&env{}, map[string]string{member.Path: manifest.ModeActive}, []discover.Repo{member}, nil, nil)
+	p := newPicker(&env{}, map[string]manifest.Member{member.Path: {Source: member.Path, Mode: manifest.ModeActive}}, []discover.Repo{member}, nil, nil)
 
 	v := p.View(100, 20)
 	if !strings.Contains(v, "alpha") || !strings.Contains(v, "[x]") {

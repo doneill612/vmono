@@ -275,21 +275,26 @@ func planUpdate(s *Session, mem manifest.Member, u *updating) {
 	}
 }
 
-// planBase decides, for a branch the session builds on another, where its own
-// commits begin and whether it moves to the member's own base because the other
-// has merged. It is false when the member has to be skipped.
+// planBase decides, for a branch the session builds on another or keeps on an
+// old base, where its own commits begin and whether it moves to the member's own
+// base, or the package's, because the other has merged. It is false when the
+// member has to be skipped.
 func (u *updating) planBase(s *Session, mem manifest.Member, base memberBase, bases []string) bool {
 	rec := s.S.Members[mem.Name]
-	if rec.From == "" {
-		return true
+	on, lost := rec.From, base.lost
+	if on == "" {
+		on, lost = rec.Base, base.lostBase
+		if lost == "" {
+			return true
+		}
 	}
 	if rec.BaseTip != "" && gitx.IsMerged(u.wt, rec.BaseTip, "HEAD") {
 		u.fork = rec.BaseTip
 	}
-	if base.lost != "" {
+	if lost != "" {
 		// What it was built on can only be told by the commit it was at.
 		if rec.BaseTip == "" || mergedInto(u.src, rec.BaseTip, base.manifest) == "" {
-			u.skip("what it is built on, %s, is gone and does not look merged into %s; rebase it onto what it should be built on by hand", shortRef(base.lost), displayRef(u.src, base.manifest))
+			u.skip("what it is built on, %s, is gone and does not look merged into %s; rebase it onto what it should be built on by hand", shortRef(lost), displayRef(u.src, base.manifest))
 			return false
 		}
 		u.retarget = true
@@ -303,7 +308,7 @@ func (u *updating) planBase(s *Session, mem manifest.Member, base memberBase, ba
 		}
 	}
 	if u.retarget {
-		u.Notes = append(u.Notes, fmt.Sprintf("%s has merged, so it is now built on %s", shortRef(rec.From), displayRef(u.src, base.manifest)))
+		u.Notes = append(u.Notes, fmt.Sprintf("%s has merged, so it is now built on %s", shortRef(on), displayRef(u.src, base.manifest)))
 	}
 	return true
 }
@@ -358,12 +363,21 @@ func (u *updating) record(s *Session) error {
 		}
 	}
 	rec := s.S.Members[u.Name]
-	if rec.From == "" {
+	if rec.From == "" && rec.Base == "" {
 		return nil
 	}
 	rec.BaseTip = u.tip
-	if u.retarget {
-		rec.From, rec.BaseTip = "", ""
+	switch {
+	case !u.retarget:
+	case rec.From == "":
+		rec.Base, rec.BaseTip = "", ""
+	default:
+		// The branch goes back to its own base, whose tip is now the one that
+		// matters if the session keeps it.
+		rec.From = ""
+		if rec.Base == "" {
+			rec.BaseTip = ""
+		}
 	}
 	s.S.SetMember(u.Name, rec)
 	return manifest.SaveSession(s.Dir, s.S)

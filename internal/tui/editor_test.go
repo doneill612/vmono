@@ -415,3 +415,104 @@ func TestEditMemberCommands(t *testing.T) {
 		t.Errorf("after clearing = %+v", mem)
 	}
 }
+
+// TestEditorSetsWhatMembersStartFrom chooses a base and a ref while creating a
+// package, then changes the base of one that has a session.
+func TestEditorSetsWhatMembersStartFrom(t *testing.T) {
+	env := testutil.NewEnv(t)
+	useSourceRoot(t, env)
+	a, b := env.NewSource(t, "alpha"), env.NewSource(t, "contracts")
+	testutil.Git(t, a, "push", "--quiet", "origin", "main:next")
+	testutil.Git(t, a, "fetch", "--quiet", "origin")
+	testutil.Git(t, b, "tag", "v1")
+	d := newDriver(t, env, "")
+
+	d.key("n")
+	d.typeText("based")
+	d.key("tab", "tab", "tab", "tab", "ctrl+s") // members, then the picker
+	d.key("space")
+	d.key("down", "r", "enter")
+	d.key("b")
+	d.eventually(func() bool { return containsView(d, "origin/next") }, "branches of alpha")
+	d.has("base for alpha", "default: origin/HEAD")
+	d.typeText("origin/next")
+	d.key("enter")
+	d.has("on origin/next")
+	d.key("down", "b")
+	d.has("ref for contracts")
+	d.typeText("v1")
+	d.key("enter")
+	d.has("on v1")
+	d.key("ctrl+s")
+	d.eventually(func() bool { return containsView(d, "based") && !containsView(d, "New package") }, "packages screen")
+
+	p := loadPkg(t, "based")
+	if p.M.Members[0].Base != "origin/next" || p.M.Members[1].Ref != "v1" {
+		t.Fatalf("members = %+v", p.M.Members)
+	}
+	if _, err := d.app.env.core.CreateSession(p, "work", core.SessionOptions{}); err != nil {
+		t.Fatal(err)
+	}
+
+	d.key("e")
+	d.key("tab", "tab", "tab") // to the members
+	d.key("b")
+	d.eventually(func() bool { return containsView(d, "default: origin/HEAD") }, "picker")
+	d.key("enter")
+	d.lacks("on origin/next")
+	d.key("ctrl+s")
+	d.eventually(func() bool { return loadPkg(t, "based").M.Members[0].Base == "origin/HEAD" }, "saved")
+	s, err := d.app.env.core.LoadSession(loadPkg(t, "based"), "work")
+	if err != nil || s.S.Members["alpha"].Base != "origin/next" {
+		t.Errorf("the session keeps its base: %+v, %v", s, err)
+	}
+}
+
+// TestRepoPickerSetsWhatMembersStartFrom chooses a base and a ref while picking
+// the repos, before there is a member to edit.
+func TestRepoPickerSetsWhatMembersStartFrom(t *testing.T) {
+	env := testutil.NewEnv(t)
+	useSourceRoot(t, env)
+	a, b := env.NewSource(t, "alpha"), env.NewSource(t, "contracts")
+	testutil.Git(t, a, "push", "--quiet", "origin", "main:next")
+	testutil.Git(t, a, "fetch", "--quiet", "origin")
+	testutil.Git(t, b, "tag", "v1")
+	d := newDriver(t, env, "")
+
+	d.key("n")
+	d.typeText("picked")
+	d.key("tab", "tab", "tab", "tab", "ctrl+s") // members, then the picker
+
+	d.key("b") // alpha, not yet selected
+	d.eventually(func() bool { return containsView(d, "origin/next") }, "branches of alpha")
+	d.has("base for alpha")
+	d.typeText("origin/next")
+	d.key("enter")
+	d.has("Choose repos", "1 selected", "origin/next")
+
+	d.key("down", "r", "b")
+	d.has("ref for contracts")
+	d.typeText("v1")
+	d.key("enter")
+	d.has("2 selected", "v1")
+	d.key("a") // a tag cannot be a base
+	d.has("v1 is not a branch")
+	d.key("r", "b")
+	d.typeText("v1")
+	d.key("enter", "enter")
+	d.has("New package", "on origin/next", "on v1")
+
+	d.key("ctrl+s")
+	d.eventually(func() bool { return containsView(d, "picked") && !containsView(d, "New package") }, "packages screen")
+	p := loadPkg(t, "picked")
+	if p.M.Members[0].Base != "origin/next" || p.M.Members[1].Ref != "v1" {
+		t.Fatalf("members = %+v", p.M.Members)
+	}
+
+	// The picker shows what members have, and leaving it alone keeps that.
+	d.key("e")
+	d.key("tab", "tab", "tab", "a")
+	d.has("Choose repos", "origin/next", "v1")
+	d.key("enter")
+	d.has("on origin/next", "on v1")
+}

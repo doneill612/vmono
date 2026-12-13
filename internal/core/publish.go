@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -12,14 +13,18 @@ import (
 type memberBase struct {
 	// ref resolves to a commit in the member's source repo.
 	ref string
-	// manifest is the ref of the member's own base. It is ref, unless the
-	// session builds the member on something else.
+	// manifest is the ref of the member's own base: the one the session keeps,
+	// else the package's. It is ref, unless the session builds the member on
+	// something else.
 	manifest string
 	// from is true when ref comes from the session rather than the member.
 	from bool
 	// lost names what the session built the member on when it can no longer be
 	// found, in which case ref is the member's own base.
 	lost string
+	// lostBase names the base the session keeps when it can no longer be found,
+	// in which case manifest is the package's.
+	lostBase string
 }
 
 // refs returns the distinct refs the member's work may have merged into.
@@ -31,13 +36,26 @@ func (b memberBase) refs() []string {
 }
 
 // baseOf returns what the member's branch in the session is built on: the ref
-// the session names for it, else the member's base. warn may be nil.
+// the session names for it, else the base the session keeps, else the member's.
+// warn may be nil.
 func baseOf(refs gitx.Refs, s *Session, mem manifest.Member, src string, warn func(string)) (memberBase, error) {
-	own, err := resolveRefIn(refs, src, mem.Base, warn)
-	if err != nil {
-		return memberBase{}, err
+	var own, lostBase string
+	if kept := s.S.Members[mem.Name].Base; kept != "" {
+		var err error
+		if own, err = resolveRefIn(refs, src, kept, nil); err != nil {
+			lostBase = kept
+			if warn != nil {
+				warn(fmt.Sprintf("%s, which the session keeps as its base, is gone; using the package's", shortRef(kept)))
+			}
+		}
 	}
-	b := memberBase{ref: own, manifest: own}
+	if own == "" {
+		var err error
+		if own, err = resolveRefIn(refs, src, mem.Base, warn); err != nil {
+			return memberBase{}, err
+		}
+	}
+	b := memberBase{ref: own, manifest: own, lostBase: lostBase}
 	from := s.S.Members[mem.Name].From
 	if from == "" {
 		return b, nil
@@ -56,6 +74,11 @@ func baseOf(refs gitx.Refs, s *Session, mem manifest.Member, src string, warn fu
 // may be nil.
 func refOf(s *Session, mem manifest.Member, src string, warn func(string)) (ref, lost string, err error) {
 	own := s.S.Members[mem.Name].Ref
+	// A source with no remote resolves the default as resolveRef does.
+	if own == defaultStart {
+		ref, err = resolveRef(src, own, warn)
+		return ref, "", err
+	}
 	if own != "" {
 		if ref := resolveFrom(src, own); ref != "" {
 			return ref, "", nil
@@ -115,11 +138,18 @@ func fromBranch(src, from string) string {
 
 // baseBranches returns the names of the branches a member's work is meant to
 // merge into, which its own branch must never be pushed to: the one its base
-// stands for and, when the session builds it on another, that one.
+// stands for, the package's too when the session keeps another, and, when the
+// session builds it on another, that one.
 func baseBranches(s *Session, mem manifest.Member, src string) []string {
 	var out []string
-	if b := baseBranchOf(src, mem); b != "" {
-		out = append(out, b)
+	bases := []string{mem.Base}
+	if kept := s.S.BaseFor(mem); kept != mem.Base {
+		bases = []string{mem.Base, kept}
+	}
+	for _, base := range bases {
+		if b := baseBranchOf(src, base); b != "" {
+			out = append(out, b)
+		}
 	}
 	if from := s.S.Members[mem.Name].From; from != "" {
 		out = append(out, fromBranch(src, from))

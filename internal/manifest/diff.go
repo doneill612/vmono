@@ -19,11 +19,16 @@ type Plan struct {
 	// Update are members whose worktree is unaffected but whose metadata
 	// (role, copy, hooks, setup, teardown) changed.
 	Update []Member
+	// Retarget are members that keep their source, path and mode but whose base,
+	// or ref for a reference member, changed. It applies to new sessions, and
+	// the worktrees of the others are left as they are. A member may be in
+	// Update as well.
+	Retarget []Switch
 	// MetaChanged is true when purpose, context, overview or harness changed.
 	MetaChanged bool
 }
 
-// Switch is a mode change for one member.
+// Switch is one member before and after a change.
 type Switch struct {
 	Old Member
 	New Member
@@ -32,7 +37,7 @@ type Switch struct {
 // Empty reports whether the plan changes nothing.
 func (p Plan) Empty() bool {
 	return len(p.Add) == 0 && len(p.Remove) == 0 && len(p.Switch) == 0 &&
-		len(p.Update) == 0 && !p.MetaChanged
+		len(p.Update) == 0 && len(p.Retarget) == 0 && !p.MetaChanged
 }
 
 // Removals returns every member whose worktree will be removed, including
@@ -48,8 +53,8 @@ func (p Plan) Removals() []Member {
 
 // Diff compares old and new manifests by member name.
 //
-// A change to a member's source, path, base or ref is treated as removing
-// and re-adding it, since the existing worktree no longer matches. Purpose
+// A change to a member's source or path is treated as removing and re-adding
+// it, since the existing worktree no longer matches. Purpose
 // and context are compared ignoring trailing whitespace because the
 // multi-line encoding normalizes a trailing newline.
 func Diff(oldM, newM *Manifest) Plan {
@@ -71,12 +76,17 @@ func Diff(oldM, newM *Manifest) Plan {
 		switch {
 		case om.Mode != nm.Mode:
 			p.Switch = append(p.Switch, Switch{Old: om, New: nm})
-		case om.Source != nm.Source || om.Path != nm.Path || om.Base != nm.Base || om.Ref != nm.Ref:
+		case om.Source != nm.Source || om.Path != nm.Path:
 			p.Remove = append(p.Remove, om)
 			p.Add = append(p.Add, nm)
-		case om.Role != nm.Role || om.Hooks != nm.Hooks || om.Remote != nm.Remote || !reflect.DeepEqual(nilIfEmpty(om.Copy), nilIfEmpty(nm.Copy)) ||
-			!reflect.DeepEqual(nilIfEmpty(om.Setup), nilIfEmpty(nm.Setup)) || !reflect.DeepEqual(nilIfEmpty(om.Teardown), nilIfEmpty(nm.Teardown)):
-			p.Update = append(p.Update, nm)
+		default:
+			if (nm.Mode == ModeActive && om.Base != nm.Base) || (nm.Mode == ModeReference && om.Ref != nm.Ref) {
+				p.Retarget = append(p.Retarget, Switch{Old: om, New: nm})
+			}
+			if om.Role != nm.Role || om.Hooks != nm.Hooks || om.Remote != nm.Remote || !reflect.DeepEqual(nilIfEmpty(om.Copy), nilIfEmpty(nm.Copy)) ||
+				!reflect.DeepEqual(nilIfEmpty(om.Setup), nilIfEmpty(nm.Setup)) || !reflect.DeepEqual(nilIfEmpty(om.Teardown), nilIfEmpty(nm.Teardown)) {
+				p.Update = append(p.Update, nm)
+			}
 		}
 	}
 	for _, om := range oldM.Members {

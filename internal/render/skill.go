@@ -76,6 +76,7 @@ applies to every session.
 | ` + "`vmono describe --context \"TEXT\"`" + ` | Replace the context. Run ` + "`vmono show --json`" + ` first and keep what is still true. |
 | ` + "`vmono describe --purpose \"TEXT\"`" + ` | Replace the purpose. Only when the user changes what the package is for. |
 | ` + "`vmono role MEMBER \"TEXT\"`" + ` | Set a member's one-line role. |
+| ` + "`vmono base MEMBER REF`" + ` | Change what new sessions start a member from. Only when the user asks. |
 
 Prefer ` + "`note`" + ` over rewriting the context: it never loses information. For longer
 text use ` + "`--context-file FILE`" + ` or ` + "`--purpose-file FILE`" + `.

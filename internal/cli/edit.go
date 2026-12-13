@@ -199,6 +199,30 @@ func newRoleCmd() *cobra.Command {
 	}
 }
 
+// newBaseCmd builds `vmono base`.
+func newBaseCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "base [pkg] <member> REF",
+		Short: "Set what a member starts from in new sessions",
+		Long: "Set the base of an active member, which new branches are built on and merge into,\n" +
+			"or the ref a read-only member is checked out at. Sessions that already exist keep\n" +
+			"what they were started from. origin/HEAD, the default, is the remote's default branch.",
+		Example: `  vmono base payments api origin/next
+  vmono base payments api origin/HEAD`,
+		Args: cobra.RangeArgs(2, 3),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			pkg, rest := splitPkgArgs(args, 3)
+			c, p, err := resolve(pkg)
+			if err != nil {
+				return err
+			}
+			return withEvents(cmd.ErrOrStderr(), c, func() error {
+				return c.SetBase(p, rest[0], rest[1])
+			})
+		},
+	}
+}
+
 // newNoteCmd builds `vmono note`.
 func newNoteCmd() *cobra.Command {
 	return &cobra.Command{

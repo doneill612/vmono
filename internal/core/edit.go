@@ -148,6 +148,9 @@ func (c *Core) AddMember(p *Package, opts AddOptions) (manifest.Member, error) {
 		return mem, err
 	}
 	added := next.Members[len(next.Members)-1]
+	if err := c.checkStart(added); err != nil {
+		return added, err
+	}
 
 	srcs, err := memberSources(p.M)
 	if err != nil {
@@ -226,6 +229,26 @@ func forgetRef(sessions []*Session, member string) error {
 			continue
 		}
 		rec.Ref, rec.BaseTip = "", ""
+		s.S.SetMember(member, rec)
+		if err := manifest.SaveSession(s.Dir, s.S); err != nil {
+			return fmt.Errorf("session %s: %w", s.Name, err)
+		}
+	}
+	return nil
+}
+
+// forgetBase drops the base each session keeps for a member, for one whose repo
+// is another now.
+func forgetBase(sessions []*Session, member string) error {
+	for _, s := range sessions {
+		rec := s.S.Members[member]
+		if rec.Base == "" {
+			continue
+		}
+		rec.Base = ""
+		if rec.From == "" {
+			rec.BaseTip = ""
+		}
 		s.S.SetMember(member, rec)
 		if err := manifest.SaveSession(s.Dir, s.S); err != nil {
 			return fmt.Errorf("session %s: %w", s.Name, err)
@@ -410,6 +433,9 @@ func (c *Core) Show(p *Package, s *Session) ShowResult {
 	}
 	for _, mem := range p.M.Members {
 		base := mem.Base
+		if s != nil {
+			base = s.S.BaseFor(mem)
+		}
 		if mem.Mode == manifest.ModeReference {
 			base = ""
 		}

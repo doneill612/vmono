@@ -56,6 +56,7 @@ learn what the terms in these commands mean.
 		newShowCmd(),
 		newDescribeCmd(),
 		newRoleCmd(),
+		newBaseCmd(),
 		newNoteCmd(),
 		newAddCmd(),
 		newRmCmd(),
