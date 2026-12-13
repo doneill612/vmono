@@ -150,13 +150,24 @@ func printBranches(w io.Writer, res core.DeleteResult) {
 }
 
 // branchesHelp explains what removing a worktree does with its branch.
-const branchesHelp = `Branches are kept, so committed work is never lost, except that a branch vmono made
-and nothing was committed to goes too. --delete-branches also deletes the branches
-whose work has been merged. A merge commit, a rebase merge and a squash merge all
-count, and each kept branch is listed with the reason. A squash merge that was edited
-on the way in, or that resolved a conflict, cannot be told from work that was never
-merged, so its branch is kept: check, then delete it with git branch -D in the source
-repo. What counts as merged is as of the last fetch.`
+const branchesHelp = `A branch whose work has been merged is deleted, unless --keep-branches is given, and
+so is one vmono made that nothing was committed to. Any other branch is kept, even
+with --force, so committed work is never lost. A merge commit, a rebase merge and a
+squash merge all count as merged, and each branch is listed with the reason it was
+deleted or kept. A squash merge that was edited on the way in, or that resolved a
+conflict, cannot be told from work that was never merged, so its branch is kept:
+check, then delete it with git branch -D in the source repo. What counts as merged is
+as of the last fetch.`
+
+// keepBranchesFlag adds the flag name, which keeps merged branches, to cmd. It
+// also accepts the flag that used to ask for them to be deleted, so that
+// scripts passing it keep working.
+func keepBranchesFlag(cmd *cobra.Command, keep *bool, name, old string) {
+	cmd.Flags().BoolVar(keep, name, false, "keep the branches whose work has been merged")
+	cmd.Flags().Bool(old, false, "")
+	_ = cmd.Flags().MarkDeprecated(old, "merged branches are now deleted by default; see --"+name)
+	cmd.MarkFlagsMutuallyExclusive(name, old)
+}
 
 // parseMemberRefs splits the values of flag, such as --from, into the ref for every member and the
 // refs for individual members. A value is MEMBER=REF when it has an "=" with a

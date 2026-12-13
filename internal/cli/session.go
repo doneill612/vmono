@@ -383,9 +383,9 @@ func describePush(m core.MemberPush, dryRun bool) string {
 
 // newSessionRmCmd builds `vmono session rm`.
 func newSessionRmCmd() *cobra.Command {
-	var force, deleteBranches bool
+	var force, keepBranches bool
 	cmd := &cobra.Command{
-		Use:   "rm <pkg>/<session> [--force] [--delete-branches]",
+		Use:   "rm <pkg>/<session> [--force] [--keep-branches]",
 		Short: "Remove a session and its worktrees; the package and other sessions stay",
 		Long: `Remove a session: its worktrees, its directory, and the tmux session or herdr
 workspace it runs in, along with everything else running there and even when that is
@@ -412,7 +412,7 @@ prefix with --track, or with --reuse-branch for one that was never pushed.
 			var res core.DeleteResult
 			err = withEvents(cmd.ErrOrStderr(), c, func() error {
 				var derr error
-				res, derr = c.DeleteSession(s, core.DeleteOptions{Force: force, KeepMerged: !deleteBranches})
+				res, derr = c.DeleteSession(s, core.DeleteOptions{Force: force, KeepMerged: keepBranches})
 				return derr
 			})
 			if err != nil {
@@ -425,6 +425,6 @@ prefix with --track, or with --reuse-branch for one that was never pushed.
 		},
 	}
 	cmd.Flags().BoolVar(&force, "force", false, "remove even if members have unsaved work")
-	cmd.Flags().BoolVar(&deleteBranches, "delete-branches", false, "also delete the branches whose work has been merged")
+	keepBranchesFlag(cmd, &keepBranches, "keep-branches", "delete-branches")
 	return cmd
 }

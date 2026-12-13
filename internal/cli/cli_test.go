@@ -1457,3 +1457,42 @@ func TestNewAndBaseSetWhatMembersStartFrom(t *testing.T) {
 		t.Errorf("manifest after base = %s", got)
 	}
 }
+
+// TestRemovingDeletesMergedBranchesUnlessKept covers the default, the flag that
+// keeps the branch, and the old flag that asked for it to be deleted.
+func TestRemovingDeletesMergedBranchesUnlessKept(t *testing.T) {
+	env := testutil.NewEnv(t)
+	src := env.NewSource(t, "alpha")
+	// A branch that was there before, with nothing on it, counts as merged.
+	testutil.Git(t, src, "branch", "work")
+	if _, _, err := run(t, "new", "demo", "--active", src, "--session", "work", "--reuse-branch"); err != nil {
+		t.Fatal(err)
+	}
+	exists := func() bool { return testutil.Git(t, src, "branch", "--list", "work") != "" }
+	for _, tc := range []struct {
+		flags []string
+		kept  bool
+	}{
+		{[]string{"--keep-branches"}, true},
+		{[]string{"--delete-branches"}, false},
+		{nil, false},
+	} {
+		if !exists() {
+			testutil.Git(t, src, "branch", "work")
+			if _, _, err := run(t, "session", "new", "demo", "work", "--reuse-branch"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, _, err := run(t, append([]string{"session", "rm", "demo/work"}, tc.flags...)...); err != nil {
+			t.Fatalf("%v: %v", tc.flags, err)
+		}
+		if exists() != tc.kept {
+			t.Errorf("%v: branch exists = %v, want %v", tc.flags, exists(), tc.kept)
+		}
+		if tc.kept {
+			if _, _, err := run(t, "session", "new", "demo", "work", "--reuse-branch"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
