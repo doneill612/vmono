@@ -2,6 +2,7 @@ package launcher
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -9,7 +10,16 @@ import (
 
 	"github.com/doneill612/vmono/internal/config"
 	"github.com/doneill612/vmono/internal/harness"
+	"github.com/doneill612/vmono/internal/testutil"
 )
+
+// TestMain drops the session, herdr and tmux variables of the calling shell.
+// They would change which launcher auto picks and what gets typed into a pane,
+// so a test that wants one sets it itself.
+func TestMain(m *testing.M) {
+	testutil.UnsetEnv()
+	os.Exit(m.Run())
+}
 
 // fakeTmux records every tmux command and answers list-sessions with
 // sessions, list-windows with windows, new-session with newID and the window
@@ -89,15 +99,7 @@ func testLaunch() *harness.Launch {
 	}
 }
 
-// outsideHerdr clears HERDR_ENV for the duration of a test, so the auto
-// launcher only weighs TMUX even when the tests themselves run inside herdr.
-func outsideHerdr(t *testing.T) {
-	t.Helper()
-	t.Setenv("HERDR_ENV", "")
-}
-
 func TestResolve(t *testing.T) {
-	outsideHerdr(t)
 	origLook := lookPath
 	t.Cleanup(func() { lookPath = origLook })
 	have := func(string) (string, error) { return "/usr/bin/tmux", nil }
@@ -273,7 +275,6 @@ func TestTmuxNoSwitchLeavesTheUserInPlace(t *testing.T) {
 // TestResolveCarriesTheSwitchSetting pins that tmux_switch = false reaches
 // the launcher, for both an explicit tmux launcher and auto.
 func TestResolveCarriesTheSwitchSetting(t *testing.T) {
-	outsideHerdr(t)
 	origLook := lookPath
 	lookPath = func(string) (string, error) { return "/usr/bin/tmux", nil }
 	t.Cleanup(func() { lookPath = origLook })
