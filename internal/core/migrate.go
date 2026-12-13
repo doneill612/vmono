@@ -158,7 +158,7 @@ func (c *Core) migratePackage(name string) error {
 
 	steps = append(steps,
 		apply.Step{Name: "init session repo", Run: func(func(string)) error {
-			if err := gitx.Init(sessDir, "main"); err != nil {
+			if err := gitx.Init(sessDir, ms.Branch); err != nil {
 				return err
 			}
 			return manifest.SaveSession(sessDir, ms)
