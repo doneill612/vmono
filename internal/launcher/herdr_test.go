@@ -29,9 +29,6 @@ func (f *fakeHerdr) install(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("herdr is not offered on Windows")
 	}
-	for _, k := range []string{"HERDR_ENV", "HERDR_WORKSPACE_ID", "VMONO_AUTHOR", "VMONO_PACKAGE_ROOT", "VMONO_CONFIG_DIR", "VMONO_STATE_DIR"} {
-		t.Setenv(k, "")
-	}
 	run, look, self := herdr.Run, lookPath, selfPath
 	t.Cleanup(func() { herdr.Run, lookPath, selfPath = run, look, self })
 	selfPath = func() (string, error) { return "/bin/vmono", nil }
